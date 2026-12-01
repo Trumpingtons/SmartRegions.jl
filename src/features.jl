@@ -98,7 +98,7 @@ end
 """
     find_mounds(surface, cellsize; min_height = 0.2, area = (20, 5000), min_roundness = 0.5)
 
-Mounds by inverse depression analysis (Freeland, Heung, Burley, Clark and Knudby 2016): the surface, a terrain model
+Mounds by inverse depression analysis (Freeland et al. 2016): the surface, a terrain model
 or better its local relief model, turned upside down and its depressions filled; the fill is the height of each
 mound above the level at which it would spill. Returns `candidates`, the regions higher than `min_height`, of an area
 within `area` and of roundness at least `min_roundness` (see [`regions`](@ref)); `labels`, their cells; and `depth`,
