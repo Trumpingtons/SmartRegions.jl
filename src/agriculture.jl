@@ -5,6 +5,7 @@
 const GEOPF_WFS = "https://data.geopf.fr/wfs/ows"
 const EARTH_SEARCH = "https://earth-search.aws.element84.com/v1/search"
 const NASA_POWER = "https://power.larc.nasa.gov/api/temporal/daily/point"
+const OPEN_METEO_ARCHIVE = "https://archive-api.open-meteo.com/v1/archive"
 const SOILGRIDS_WCS = "https://maps.isric.org/mapserv"
 
 """The groups of crops of France's Registre parcellaire graphique, by their code (`code_group`), in English, as IGN's
@@ -286,6 +287,37 @@ function nasa_power(con, lon::Real, lat::Real, from::Date, to::Date; parameters 
 	DBInterface.execute(con, """CREATE OR REPLACE TABLE $(table) AS SELECT CAST(make_date(YEAR, 1, 1) + INTERVAL (DOY - 1) DAY AS DATE) AS day, $(columns)
 		FROM read_csv('$(quoted(file))', skip = $(header), header = true) ORDER BY day""")
 	return scalar(con, "SELECT count(*) FROM $(table)")
+end
+
+"""
+    era5_daily(con, lon, lat, from, to; variables = ("temperature_2m_max", "temperature_2m_min", "precipitation_sum"), folder, table = "weather")
+
+The daily weather at the point `lon`, `lat` from the date `from` to the date `to`, from the ERA5 reanalysis of the
+European Centre for Medium-Range Weather Forecasts, through Open-Meteo's Historical Weather API, without an account:
+`variables` are Open-Meteo's names of daily variables, such as `"temperature_2m_max"` and `"temperature_2m_min"` (°C),
+`"precipitation_sum"` (mm), `"dew_point_2m_mean"` (°C), `"wind_speed_10m_mean"` (m/s, at 10 m),
+`"shortwave_radiation_sum"` (MJ/m²) or `"surface_pressure_mean"` (hPa), in days of the point's local time. The CSV
+file is downloaded once into `folder`; the table `table` has a column `day` and a column for each variable, with no
+value on the last days, which ERA5 has not reached yet. When Open-Meteo's limit of requests a minute is reached, it
+tries again a minute later. Returns the number of days with a value of every variable.
+"""
+function era5_daily(con, lon::Real, lat::Real, from::Date, to::Date; variables = ("temperature_2m_max", "temperature_2m_min", "precipitation_sum"),
+		folder::AbstractString, table::AbstractString = "weather")
+	names = join(variables, ",")
+	file = joinpath(mkpath(folder), "era5_$(round(lon; digits = 4))_$(round(lat; digits = 4))_$(Dates.format(from, "yyyymmdd"))_$(Dates.format(to, "yyyymmdd"))_$(replace(names, "," => "-")).csv")
+	url = "$(OPEN_METEO_ARCHIVE)?latitude=$(lat)&longitude=$(lon)&start_date=$(from)&end_date=$(to)&daily=$(names)&models=era5&wind_speed_unit=ms&timezone=auto&format=csv"
+	isfile(file) || try
+		fetched(url, file; source = "Open-Meteo's Historical Weather API", headers = [AGENT])
+	catch e
+		occursin("HTTP 429", sprint(showerror, e)) || rethrow()
+		@info "Open-Meteo's limit of requests a minute was reached: trying again in a minute"
+		sleep(61)
+		fetched(url, file; source = "Open-Meteo's Historical Weather API", headers = [AGENT])
+	end
+	columns = join(["'day'"; ["'$(v)'" for v in variables]], ", ")
+	DBInterface.execute(con, """CREATE OR REPLACE TABLE $(table) AS SELECT * FROM read_csv('$(quoted(file))', skip = 3, header = true, names = [$(columns)],
+		nullstr = 'NaN', types = {'day': 'DATE'}) ORDER BY day""")
+	return scalar(con, "SELECT count(*) FROM $(table) WHERE $(join(("$(v) IS NOT NULL" for v in variables), " AND "))")
 end
 
 """

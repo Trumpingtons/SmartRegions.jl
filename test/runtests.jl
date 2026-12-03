@@ -276,4 +276,72 @@ using SmartRegions, Test, Graphs, SparseArrays, Dates, JuMP, HiGHS
 			[5, 5, 20, 60, 29, 58, 30, 30, 10, 45, 45, 15, 5]) == ["sand", "silt", "loam", "clay", "silty clay loam", "silty clay loam",
 			"clay loam", "sandy clay loam", "sandy loam", "silty clay", "sandy clay", "silt loam", "loamy sand"]
 	end
+	@testset "FAO-56 reference evapotranspiration and crop coefficients" begin
+		# Example 18 of FAO-56: Uccle on 6 July (day 187), 50°48'N, 100 m, Tmax 21.5 and Tmin 12.3 °C, ea 1.409 kPa, u2
+		# 2.078 m/s and Rs 22.07 MJ/m²: e°(21.5) = 2.564 kPa, Ra = 41.09 MJ/m² and ET0 = 3.9 mm
+		@test isapprox(vapour_pressure(21.5), 2.564; atol = 0.001) && isapprox(extraterrestrial_radiation(50.80, 187), 41.09; atol = 0.01)
+		@test isapprox(reference_et(21.5, 12.3, 1.409, 2.078, 22.07; latitude = 50.80, day = 187, elevation = 100), 3.9; atol = 0.05)
+		# The same day from the pressure that equation 7 gives at 100 m, 100.1 kPa (Example 18)
+		@test isapprox(reference_et(21.5, 12.3, 1.409, 2.078, 22.07; latitude = 50.80, day = 187, pressure = 100.1), 3.9; atol = 0.05)
+		# Stages of 30, 40, 50 and 30 days, Kc 0.3, 1.2 and 0.35: day 50 is half the development, 0.3 + 0.9 / 2; day 135 half
+		# the late stage, 1.2 - 0.85 / 2
+		@test crop_coefficient.([30, 50, 100, 135, 200]) ≈ [0.3, 0.75, 1.2, 0.775, 0.35]
+	end
+
+	@testset "FAO-56 wind at 2 m" begin
+		# FAO-56, Example 14: the factor from 10 m to 2 m is 0.75, so 3.2 m/s at 10 m is 2.4 m/s at 2 m
+		@test isapprox(wind_2m(1.0; height = 10), 0.75; atol = 0.005) && isapprox(wind_2m(3.2; height = 10), 2.4; atol = 0.01)
+	end
+
+	@testset "FAO-56 soil water balance" begin
+		# TAW 100 mm, p 0.5 (RAW 50), ET0 5 mm, Kc 1, no rain: 5 mm a day to 50 on day 10; on day 11 Ks is 1 (50 is not above
+		# RAW), so 55; on day 12 Ks = (100 - 55) / 50 = 0.9, so 55 + 4.5 = 59.5
+		b = soil_water_balance(zeros(12), fill(5.0, 12), ones(12); taw = 100, p = 0.5)
+		@test b.depletion[[10, 11, 12]] == [50, 55, 59.5] && b.ks[12] == 0.9 && sum(b.irrigation) == 0
+		# With irrigation the 50 mm are given on day 10, and day 11 starts again from 0
+		w = soil_water_balance(zeros(12), fill(5.0, 12), ones(12); taw = 100, p = 0.5, irrigate = true)
+		@test w.irrigation[10] == 50 && w.depletion[[10, 11]] == [0, 5]
+		# 20 mm of rain on a full root zone with 5 mm of ET: 15 mm drain
+		@test soil_water_balance([20.0], [5.0], [1.0]; taw = 100).percolation == [15]
+	end
+
+	@testset "Water held by a soil, by Saxton and Rawls" begin
+		# Sand 0.4, clay 0.2, organic matter 2.5%: θ1500t = 0.13774, θ1500 = 0.13774 × 1.14 - 0.02 = 0.137024; θ33t =
+		# 0.29376, θ33 = 0.29376 + 1.283 × 0.29376² - 0.374 × 0.29376 - 0.015 = 0.279610
+		w = available_water(0.4, 0.2, 2.5)
+		@test isapprox(w.wilting_point, 0.137024; atol = 1e-6) && isapprox(w.field_capacity, 0.279610; atol = 1e-6)
+	end
+
+	@testset "Standardised Precipitation Index" begin
+		# Thom's estimate for 1, 2, 3, 4: A = ln 2.5 - mean(ln x) = 0.121777, shape (1 + √(1 + 4A/3)) / 4A = 4.266257, scale
+		# 2.5 / 4.266257 = 0.585994
+		g = gamma_parameters([1, 2, 3, 4])
+		@test isapprox(g.shape, 4.266257; atol = 1e-6) && isapprox(g.scale, 0.585994; atol = 1e-6)
+		# Two years without rain and two with: in every month half the totals are 0, so a total of 0 has the probability 1/2
+		# and the index 0; the wetter year is higher; with 3 months, the first two months have no index
+		totals = [zeros(24); ones(12); fill(2.0, 12)]
+		index = precipitation_spi(totals, 1)
+		@test all(==(0), index[1:24]) && all(index[25:36] .< index[37:48]) && all(isnan, precipitation_spi(totals, 3)[1:2])
+	end
+
+	@testset "Mann-Kendall test and Sen's slope" begin
+		# 1, 2, 3, 4: S = 6, variance 4 × 3 × 13 / 18, Z = 5 / √8.667 = 1.698416, p = 0.089429; 1, 1, 2: S = 2, variance
+		# (3 × 2 × 11 - 2 × 1 × 9) / 18 for the tie
+		m = mann_kendall([1, 2, 3, 4])
+		@test m.s == 6 && m.variance ≈ 52 / 6 && isapprox(m.z, 1.698416; atol = 1e-6) && isapprox(m.p, 0.089429; atol = 1e-6)
+		@test mann_kendall([1, 1, 2]).variance ≈ 48 / 18
+		# Slopes of the pairs of (1, 1), (2, 3), (3, 2), (4, 5): 2, 0.5, 4/3, -1, 1, 3; their median (1 + 4/3) / 2
+		@test sens_slope(1:4, [1, 3, 2, 5]) ≈ 7 / 6
+	end
+
+	@testset "Low flows and the flow-duration curve" begin
+		# 2023 at 10 m³/s, but 1 on 10 to 12 July: VCN3 1, VCN10 (3 + 70) / 10, the July mean (3 + 280) / 31 the QMNA;
+		# 2024 has 10 days only and is left out
+		days = [Date(2023, 1, 1):Day(1):Date(2023, 12, 31); Date(2024, 1, 1):Day(1):Date(2024, 1, 10)]
+		flow = [d in Date(2023, 7, 10):Day(1):Date(2023, 7, 12) ? 1.0 : 10.0 for d in days]
+		@test low_flows(days, flow) == (year = [2023], vcn3 = [1.0], vcn10 = [7.3], qmna = [283 / 31], month = [7])
+		@test flow_duration([3, 1, 2]) == (exceedance = [0.25, 0.5, 0.75], flow = [3, 2, 1])
+		# Nine years, 1 to 9: the dry one in five sits at (n + 1) / 5 = 2nd
+		@test dry_quantile(collect(1.0:9), 5) == 2
+	end
 end

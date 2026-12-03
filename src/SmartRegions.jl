@@ -24,7 +24,10 @@ portals, among them New York City's 311 service requests, Chicago's building per
 budgeting, with tickets split among crews and a budget allocated by its votes, the census tracts and American Community
 Survey tables of the United States Census Bureau, and the concentration index of a service by income, the parcels declared by France's farmers each year, with the crops grown
 on the same land from year to year, the Sentinel-2 scenes of a field from Earth Search, with its cells and fuzzy zones,
-the daily weather of NASA POWER, with growing degree-days, and the soil properties of SoilGrids, with the texture class,
+the daily weather of NASA POWER or of ERA5 through Open-Meteo, with growing degree-days, and the soil properties of SoilGrids, with the texture class,
+the groundwater levels, river flows and water withdrawals of France from Hub'Eau, with the trend of a series and the low
+flows of a river, the reference evapotranspiration, crop coefficients and soil water balance of FAO-56, the water a soil
+holds by Saxton and Rawls, and the Standardised Precipitation Index,
 pages of Google's 2D and 3D maps with
 features of one's own drawn on them, and, for archaeological prospection, relief visualisations of lidar terrain models and the
 candidate features found in them, with the scheduled monuments of England to set them beside, and pages of these
@@ -37,6 +40,7 @@ module SmartRegions
 
 using DBInterface, Dates, Downloads, Tables, EzXML, Graphs, SparseArrays, ZipArchives, LinearAlgebra, Statistics
 using DataStructures: BinaryMinHeap
+using SpecialFunctions: gamma_inc, erfinv, erfc
 
 # Places: boxes, projections and GeoJSON
 export around, utmzone, geojson, projected_box, columns_table
@@ -79,8 +83,11 @@ export wyndham_bins, bin_cycles, collection_tour, dsny_tonnage
 export ghsl_centres, mollweide, ghsl_grid, neighbour_share, growth_model, grow_built, figure_of_merit, land_use_mix, spacematrix
 # Access to public services and citizen engagement: the open data of cities through Socrata, service requests, permits and participatory budgets, census tracts and the American Community Survey, crews, budgets and the concentration index
 export socrata, nyc_requests, chicago_permits, cambridge_budgeting, us_tracts, acs_table, crew_split, budget_allocation, concentration_index
-# Precision agriculture: France's declared parcels, crop rotations, Sentinel-2 over a field, fuzzy zones, NASA POWER and SoilGrids
-export rpg_parcels, crop_sequences, crop_transitions, rotation_measures, sentinel2_scenes, field_pixels, fuzzy_zones, nasa_power, degree_days, soilgrids, texture_class
+# Precision agriculture: France's declared parcels, crop rotations, Sentinel-2 over a field, fuzzy zones, NASA POWER, ERA5 and SoilGrids
+export rpg_parcels, crop_sequences, crop_transitions, rotation_measures, sentinel2_scenes, field_pixels, fuzzy_zones, nasa_power, era5_daily, degree_days, soilgrids, texture_class
+# Water resources and irrigation: Hub'Eau's groundwater levels, river flows and withdrawals, FAO-56, Saxton and Rawls, the SPI, trends and low flows
+export groundwater_wells, groundwater_levels, river_gauges, river_flows, water_withdrawals, vapour_pressure, extraterrestrial_radiation, wind_2m, reference_et,
+	crop_coefficient, soil_water_balance, available_water, gamma_parameters, precipitation_spi, mann_kendall, sens_slope, low_flows, flow_duration, dry_quantile
 # Relief visualisation
 export local_relief, sky_view_factor, openness, terrain_slope, shaded_relief, layered_image
 # Candidate features and known sites
@@ -109,6 +116,7 @@ include("waste.jl")
 include("landuse.jl")
 include("civic.jl")
 include("agriculture.jl")
+include("water.jl")
 include("relief.jl")
 include("features.jl")
 include("maps.jl")
