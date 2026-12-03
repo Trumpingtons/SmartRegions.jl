@@ -7,7 +7,9 @@ of Mapillary, the satellite scenes of the Copernicus Data Space Ecosystem and US
 of OpenTopography, the features of OpenStreetMap (from the Overpass API and Geofabrik) and its street networks, with
 their fastest routes and travel times, the geographic files of Eurostat's GISCO and Eurostat's tables, INSPIRE's
 datasets and the features of their download services, flows of commuters and trips between zones, counts of road
-traffic and the flights of the OpenSky Network's flight list, pages of Google's 2D and 3D maps with features of
+traffic and the flights of the OpenSky Network's flight list, the hourly counts of the road sections of Paris, with
+their fundamental diagram and the timings of their junctions by Webster's method, the service of each route of a GTFS
+timetable, the stations of a bike-sharing system from its GBFS feed, pages of Google's 2D and 3D maps with features of
 one's own drawn on them, and, for archaeological prospection, relief visualisations of lidar terrain models and the
 candidate features found in them, with the scheduled monuments of England to set them beside, and pages of these
 rasters beside imagery of the same ground. The functions that read
@@ -46,6 +48,9 @@ export gisco_files, gisco_file, eurostat, vector_units
 export inspire_search, inspire_countries, wfs_features, atom_files, atom_features, ogc_features
 # Mobility
 export commuting_flows, trip_flows, given_flows, traffic_counts, given_counts, flight_list, air_flights
+# Urban mobility: road counters, the fundamental diagram, signal timings, transit service and bike sharing
+export road_sections, road_hours, counter_summary, fundamental_diagram, junction_approaches, approach_lanes, signal_phases, webster
+export gtfs_feed, gtfs_day, route_service, gbfs_stations
 # Relief visualisation
 export local_relief, sky_view_factor, openness, terrain_slope, shaded_relief, layered_image
 # Candidate features and known sites
@@ -67,6 +72,7 @@ include("streets.jl")
 include("gisco.jl")
 include("inspire.jl")
 include("mobility.jl")
+include("urban.jl")
 include("relief.jl")
 include("features.jl")
 include("maps.jl")

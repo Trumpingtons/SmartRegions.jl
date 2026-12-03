@@ -13,6 +13,7 @@ Open data of places for smart cities and regions, read into DuckDB from Julia.
 - **Eurostat**: the NUTS regions, local administrative units, countries and Urban Audit cities of GISCO, and the tables of Eurostat's API.
 - **INSPIRE**: the datasets of data.europa.eu and their download services, and the features of a Web Feature Service, an Atom feed or an OGC API Features.
 - **Mobility**: the commuters between the zones of a city from its census or employment statistics, trips by bike, taxi and bus, counts of road traffic, and the flights of a month from the OpenSky Network's flight list.
+- **Urban mobility**: the hourly flow and occupancy of the road sections of the permanent counters of Paris, their fundamental diagram, the approaches of a junction with their lanes from OpenStreetMap and its fixed-time timings by Webster's method, the service of each route of a GTFS timetable (trips, peak headway, trip times, vehicles), and the stations of a bike-sharing system now from its GBFS feed.
 - **Google's maps**: pages with Google's 2D maps (roadmap, satellite, terrain) or its photorealistic 3D map, with features of one's own drawn on them, coloured by a column: polygons raised to a height, lines at their altitudes, points with labels.
 - **Places**: the box around a point, the UTM zone of a point, a box in another coordinate system, GeoJSON written from a query, and the features of a vector file in longitude and latitude.
 - **Terrain models for archaeological prospection**: relief visualisation as RVT 2.2.3 computes it (the local relief model, the sky-view factor, positive and negative openness, shaded relief, slope and the layered image), candidate features (mounds and pits from their depressions, mounds, pits and ring ditches by template matching, and regions of local relief by threshold and shape), the scheduled monuments of the National Heritage List for England within an area, and maps of the rasters side by side with Esri's World Imagery of the same ground, which drag and zoom together.
@@ -78,6 +79,12 @@ eurostat(con, "demo_r_d3dens", "A.PER_KM2.")
 
 # The commuters between the municipalities around Amsterdam, from Statistics Netherlands
 commuting_flows(con, "amsterdam"; folder = "mobility")
+
+# The fundamental diagram of a road section of Paris, from 90 days of its hourly counts
+road_sections(con; folder = "urban")
+road_hours(con, ["5439"]; days = 90, folder = "urban")
+h = Tables.columntable(DBInterface.execute(con, "SELECT occupancy, flow FROM hours"))
+fundamental_diagram(h.occupancy, h.flow)
 
 # A lidar terrain model of one's own: its local relief model, the mounds in it, and the scheduled monuments of England
 # within it
