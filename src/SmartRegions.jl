@@ -9,7 +9,10 @@ their fastest routes and travel times, the geographic files of Eurostat's GISCO 
 datasets and the features of their download services, flows of commuters and trips between zones, counts of road
 traffic and the flights of the OpenSky Network's flight list, the hourly counts of the road sections of Paris, with
 their fundamental diagram and the timings of their junctions by Webster's method, the service of each route of a GTFS
-timetable, the stations of a bike-sharing system from its GBFS feed, pages of Google's 2D and 3D maps with features of
+timetable, the stations of a bike-sharing system from its GBFS feed, the hourly meters and weather of the buildings of
+the Building Data Genome 2, with the shape of their daily load, their time-of-week-and-temperature baselines and the
+variations of the heat load of a network, the hourly output of a photovoltaic system from PVGIS and the schedules of a
+battery beside a building, the electricity of France from RTE's éCO2mix, pages of Google's 2D and 3D maps with features of
 one's own drawn on them, and, for archaeological prospection, relief visualisations of lidar terrain models and the
 candidate features found in them, with the scheduled monuments of England to set them beside, and pages of these
 rasters beside imagery of the same ground. The functions that read
@@ -23,7 +26,7 @@ using DBInterface, Dates, Downloads, Tables, EzXML, Graphs, SparseArrays, ZipArc
 using DataStructures: BinaryMinHeap
 
 # Places: boxes, projections and GeoJSON
-export around, utmzone, geojson, projected_box
+export around, utmzone, geojson, projected_box, columns_table
 # Google's 2D and 3D maps
 export googlemap, googlemap3d
 # Overture Maps
@@ -51,6 +54,9 @@ export commuting_flows, trip_flows, given_flows, traffic_counts, given_counts, f
 # Urban mobility: road counters, the fundamental diagram, signal timings, transit service and bike sharing
 export road_sections, road_hours, counter_summary, fundamental_diagram, junction_approaches, approach_lanes, signal_phases, webster
 export gtfs_feed, gtfs_day, route_service, gbfs_stations
+# Smart buildings and energy grids: building meters and weather, load shapes, baselines, heat loads, solar output, batteries and the grid
+export bdg2_buildings, bdg2_readings, bdg2_weather, load_shape, towt_fit, towt_predict, baseline_metrics, heat_variations
+export pvgis_hourly, battery_selfuse, battery_peakshave, eco2mix
 # Relief visualisation
 export local_relief, sky_view_factor, openness, terrain_slope, shaded_relief, layered_image
 # Candidate features and known sites
@@ -73,6 +79,7 @@ include("gisco.jl")
 include("inspire.jl")
 include("mobility.jl")
 include("urban.jl")
+include("energy.jl")
 include("relief.jl")
 include("features.jl")
 include("maps.jl")

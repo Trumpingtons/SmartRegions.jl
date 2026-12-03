@@ -124,3 +124,26 @@ function cached(url, path; headers = Pair{String, String}[])
 		end
 	end
 end
+
+"""
+    columns_table(con, name, columns)
+
+The columns of Julia `columns`, a named tuple of vectors of the same length (numbers, strings, dates or times, with
+`missing` for no value), written as the table `name` on the DuckDB connection `con`, through a CSV file, so that no
+memory of Julia is registered with DuckDB. Returns the number of rows.
+"""
+function columns_table(con, name::AbstractString, columns::NamedTuple)
+	n = length(first(columns))
+	all(length(c) == n for c in columns) || throw(ArgumentError("The columns of $(name) differ in length"))
+	cell(v) = ismissing(v) ? "" : v isa AbstractString ? "\"" * replace(v, "\"" => "\"\"") * "\"" : v isa AbstractFloat && !isfinite(v) ? "" : string(v)
+	file = tempname() * ".csv"
+	open(file, "w") do io
+		println(io, join(string.(keys(columns)), ","))
+		for i in 1:n
+			println(io, join((cell(c[i]) for c in columns), ","))
+		end
+	end
+	DBInterface.execute(con, "CREATE OR REPLACE TABLE \"$(replace(name, "\"" => "\"\""))\" AS SELECT * FROM read_csv('$(quoted(file))', header = true)")
+	rm(file)
+	return n
+end
