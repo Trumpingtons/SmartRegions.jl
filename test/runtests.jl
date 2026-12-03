@@ -240,4 +240,40 @@ using SmartRegions, Test, Graphs, SparseArrays, Dates, JuMP, HiGHS
 		@test concentration_index([1, 2, 3], [10, 20, 30]) ≈ 2 / 9 && concentration_index([3, 2, 1], [10, 20, 30]) ≈ -2 / 9
 		@test concentration_index([1, 3], [1, 2]; weights = [3, 1]) ≈ 1 / 4
 	end
+	@testset "Crop sequences: transitions and rotation measures" begin
+		# Two points over three years, [1 1 2] and [2 0 1]: the first gives 1 → 1 and 1 → 2, the second no pair with a crop
+		# in both years
+		@test crop_transitions([1 1 2; 2 0 1]) == (codes = [1, 2], counts = [1 1; 0 0])
+		# 1 1 0 1 2 2 2: six years with a crop, groups 1 and 2; the pairs with a crop in both years are 1 1 (a repeat),
+		# 1 2 (a change), 2 2 and 2 2 (repeats); the longest run is 2 2 2
+		@test rotation_measures([1, 1, 0, 1, 2, 2, 2]) == (declared = 6, crops = 2, changes = 1, repeats = 3, longest = 3)
+		@test rotation_measures([1, 3, 2, 4, 25, 4, 3, 24, 4, 8]) == (declared = 10, crops = 7, changes = 9, repeats = 0, longest = 1)
+	end
+
+	@testset "Fuzzy zones" begin
+		# Rows on the two centres belong wholly to them: zone 1 the lower, no sharing and no entropy
+		crisp = fuzzy_zones(reshape([10.0, 0, 10, 0], :, 1), 2)
+		@test crisp.zone == [2, 1, 2, 1] && crisp.centres ≈ [0.0; 10.0;;] && isapprox(crisp.fuzziness, 0; atol = 1e-12) && isapprox(crisp.entropy, 0; atol = 1e-12)
+		# Three rows around 0 and three around 10, each group symmetric about its middle: the centres are the middles, 0.1
+		# and 10.1, and the middle rows lie on them
+		fz = fuzzy_zones(reshape([0.0, 0.1, 0.2, 10, 10.1, 10.2], :, 1), 2)
+		@test fz.zone == [1, 1, 1, 2, 2, 2] && isapprox(fz.centres, [0.1; 10.1;;]; atol = 1e-6) && fz.membership[2, 1] ≈ 1 && fz.membership[5, 2] ≈ 1
+	end
+
+	@testset "Degree-days by McMaster and Wilhelm's two methods" begin
+		# 20 and -4 above 0: method 1 takes the mean, 8; method 2 raises -4 to 0 first, (20 + 0) / 2 = 10. 35 and 15 above
+		# 10 with an upper limit of 30: method 1 (35 + 15) / 2 - 10 = 15; method 2 (30 + 15) / 2 - 10 = 12.5
+		@test degree_days(20, -4; base = 0) == 8 && degree_days(20, -4; base = 0, method = 2) == 10
+		@test degree_days(35, 15; base = 10, upper = 30) == 15 && degree_days(35, 15; base = 10, upper = 30, method = 2) == 12.5
+		@test degree_days([-2, 20], [-6, -4]; base = 0) == [0, 8] && degree_days(-2, -6; base = 0, method = 2) == 0
+	end
+
+	@testset "Soil texture class" begin
+		# Points of the USDA texture triangle (sand, silt, clay): 90 5 5 sand, 10 85 5 silt, 40 40 20 loam, 20 20 60 clay,
+		# 8 63 29 silty clay loam, the same doubled as well, 30 40 30 clay loam, 60 10 30 sandy clay loam, 70 20 10 sandy
+		# loam, 5 50 45 silty clay, 50 5 45 sandy clay, 20 65 15 silt loam, 80 15 5 loamy sand
+		@test texture_class.([90, 10, 40, 20, 8, 16, 30, 60, 70, 5, 50, 20, 80], [5, 85, 40, 20, 63, 126, 40, 10, 20, 50, 5, 65, 15],
+			[5, 5, 20, 60, 29, 58, 30, 30, 10, 45, 45, 15, 5]) == ["sand", "silt", "loam", "clay", "silty clay loam", "silty clay loam",
+			"clay loam", "sandy clay loam", "sandy loam", "silty clay", "sandy clay", "silt loam", "loamy sand"]
+	end
 end

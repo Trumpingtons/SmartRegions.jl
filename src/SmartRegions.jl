@@ -22,7 +22,10 @@ use efficiency, and its 100 m grids of built-up surface, with a cellular automat
 the entropy of the mix of land uses and the Spacematrix measures of density, the datasets of Socrata's open data
 portals, among them New York City's 311 service requests, Chicago's building permits and Cambridge's participatory
 budgeting, with tickets split among crews and a budget allocated by its votes, the census tracts and American Community
-Survey tables of the United States Census Bureau, and the concentration index of a service by income, pages of Google's 2D and 3D maps with
+Survey tables of the United States Census Bureau, and the concentration index of a service by income, the parcels declared by France's farmers each year, with the crops grown
+on the same land from year to year, the Sentinel-2 scenes of a field from Earth Search, with its cells and fuzzy zones,
+the daily weather of NASA POWER, with growing degree-days, and the soil properties of SoilGrids, with the texture class,
+pages of Google's 2D and 3D maps with
 features of one's own drawn on them, and, for archaeological prospection, relief visualisations of lidar terrain models and the
 candidate features found in them, with the scheduled monuments of England to set them beside, and pages of these
 rasters beside imagery of the same ground. The functions that read
@@ -76,6 +79,8 @@ export wyndham_bins, bin_cycles, collection_tour, dsny_tonnage
 export ghsl_centres, mollweide, ghsl_grid, neighbour_share, growth_model, grow_built, figure_of_merit, land_use_mix, spacematrix
 # Access to public services and citizen engagement: the open data of cities through Socrata, service requests, permits and participatory budgets, census tracts and the American Community Survey, crews, budgets and the concentration index
 export socrata, nyc_requests, chicago_permits, cambridge_budgeting, us_tracts, acs_table, crew_split, budget_allocation, concentration_index
+# Precision agriculture: France's declared parcels, crop rotations, Sentinel-2 over a field, fuzzy zones, NASA POWER and SoilGrids
+export rpg_parcels, crop_sequences, crop_transitions, rotation_measures, sentinel2_scenes, field_pixels, fuzzy_zones, nasa_power, degree_days, soilgrids, texture_class
 # Relief visualisation
 export local_relief, sky_view_factor, openness, terrain_slope, shaded_relief, layered_image
 # Candidate features and known sites
@@ -103,6 +108,7 @@ include("resilience.jl")
 include("waste.jl")
 include("landuse.jl")
 include("civic.jl")
+include("agriculture.jl")
 include("relief.jl")
 include("features.jl")
 include("maps.jl")
