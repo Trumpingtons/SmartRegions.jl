@@ -17,8 +17,10 @@ the European Environment Agency, the sanitary checks of drinking water in France
 warnings, flows and rainfall of England from the Environment Agency, with the storms, quickflow, curve numbers, baseflow
 index and flashiness of a stream, the hourly observations of Météo-France's weather stations, the daily fill levels of the
 smart bins of Wyndham City Council, with their collections and the rounds that serve the bins due, the monthly tonnage
-of New York City's collections, pages of Google's 2D and 3D maps with features of
-one's own drawn on them, and, for archaeological prospection, relief visualisations of lidar terrain models and the
+of New York City's collections, the urban centres of the Global Human Settlement Layer, with their growth and land
+use efficiency, and its 100 m grids of built-up surface, with a cellular automaton of urban growth calibrated on them,
+the entropy of the mix of land uses and the Spacematrix measures of density, pages of Google's 2D and 3D maps with
+features of one's own drawn on them, and, for archaeological prospection, relief visualisations of lidar terrain models and the
 candidate features found in them, with the scheduled monuments of England to set them beside, and pages of these
 rasters beside imagery of the same ground. The functions that read
 data take a DuckDB connection with the extensions
@@ -67,6 +69,8 @@ export meteofrance_hourly, hydrology_stations, hydrology_readings, storm_events,
 export river_levels, level_history, flood_warnings, drinking_water, eea_cities, eea_airquality
 # Smart waste and the circular economy: the fill levels of smart bins and their collections, collection rounds and the tonnage of a city
 export wyndham_bins, bin_cycles, collection_tour, dsny_tonnage
+# Land use and spatial planning: the urban centres and the 100 m grids of the Global Human Settlement Layer, a cellular automaton of urban growth, the mix of land uses and the density of buildings
+export ghsl_centres, mollweide, ghsl_grid, neighbour_share, growth_model, grow_built, figure_of_merit, land_use_mix, spacematrix
 # Relief visualisation
 export local_relief, sky_view_factor, openness, terrain_slope, shaded_relief, layered_image
 # Candidate features and known sites
@@ -92,6 +96,7 @@ include("urban.jl")
 include("energy.jl")
 include("resilience.jl")
 include("waste.jl")
+include("landuse.jl")
 include("relief.jl")
 include("features.jl")
 include("maps.jl")

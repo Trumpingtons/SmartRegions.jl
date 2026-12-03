@@ -169,4 +169,54 @@ using SmartRegions, Test, Graphs, SparseArrays, Dates, JuMP, HiGHS
 		@test (collection_tour(m), collection_tour(m; closed = false)) == ((order = [1, 2, 4, 3], minutes = 7), (order = [1, 2, 4, 3], minutes = 5))
 		@test_throws ErrorException collection_tour([0 Inf; 1 0])
 	end
+
+	@testset "World Mollweide" begin
+		# x = 2√2 R λ cos θ / π and y = √2 R sin θ: at the equator and 180° x = 2√2 R; at the pole y = √2 R; where
+		# sin φ = 1/2 + 1/π, 2θ + sin 2θ = π/2 + 1 gives θ = π/4, so at 90° x = y = R
+		R = 6378137.0
+		@test mollweide(0, 0) == (0.0, 0.0) && mollweide(180, 0)[1] ≈ 2√2 * R && mollweide(0, 90)[2] ≈ √2 * R
+		@test all(mollweide(90, asind(1 / 2 + 1 / π)) .≈ (R, R))
+	end
+
+	@testset "Shares of built neighbours" begin
+		# The middle cell of 3 × 3 built: a corner has 3 neighbours, one built; an edge cell 5; the middle 8, none built
+		built = falses(3, 3)
+		built[2, 2] = true
+		@test neighbour_share(built; radius = 1) ≈ [1/3 1/5 1/3; 1/5 0 1/5; 1/3 1/5 1/3]
+	end
+
+	@testset "Growth allocated step by step" begin
+		# A row of five cells, the first built, scored by the share of built neighbours alone: the second cell has 1 of 2;
+		# once it is built, the third has 1 of 2, and every other cell none
+		model = (; coefficients = [0.0, 1.0, 0.0], radius = 1, cell = 100)
+		@test grow_built(BitMatrix([1 0 0 0 0]), model, 2; steps = 2) == BitMatrix([1 1 1 0 0])
+	end
+
+	@testset "A logistic regression of conversion" begin
+		# At the maximum of the likelihood of a logistic regression with an intercept, the probabilities of the cells
+		# not built before sum to the cells converted
+		before, after = falses(9, 9), falses(9, 9)
+		before[4:6, 4:6] .= true
+		after .= before
+		after[[3, 7, 5, 1, 9], [5, 5, 3, 1, 4]] .= true
+		after[2, 8] = true
+		m = growth_model(before, after; radius = 1)
+		share = neighbour_share(before; radius = 1)
+		p = [1 / (1 + exp(-(m.coefficients[1] + m.coefficients[2] * share[i, j] + m.coefficients[3] * hypot(i - 5, j - 5) / 10))) for i in 1:9, j in 1:9 if !before[i, j]]
+		@test (m.candidates, m.converted) == (72, count(after) - 9) && sum(p) ≈ m.converted
+	end
+
+	@testset "Figure of merit" begin
+		# Two cells changed in the observed map and two in the simulated, one of them the same: a hit, a miss and a false alarm
+		before = [true false; false false]
+		f = figure_of_merit(before, [true true; true false], [true true; false true])
+		@test (f.hits, f.misses, f.false_alarms, f.figure_of_merit, f.producers, f.users) == (1, 1, 1, 1 / 3, 1 / 2, 1 / 2)
+	end
+
+	@testset "Entropy of land-use mix and the Spacematrix" begin
+		# Four equal uses give 1, one use 0, two equal uses of four ln 2 / ln 4 = 1/2; a footprint of 500 and floors of
+		# 1,500 on a plan of 1,000 give FSI 1.5, GSI 0.5, L 3 and OSR 0.5 / 1.5
+		@test (land_use_mix([1, 1, 1, 1]), land_use_mix([5, 0, 0, 0]), land_use_mix([1, 1, 0, 0])) == (1.0, 0.0, 0.5) && !signbit(land_use_mix([5, 0, 0, 0]))
+		@test spacematrix(500, 1500, 1000) == (fsi = 1.5, gsi = 0.5, l = 3.0, osr = 1 / 3)
+	end
 end
