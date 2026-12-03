@@ -19,7 +19,10 @@ index and flashiness of a stream, the hourly observations of Météo-France's we
 smart bins of Wyndham City Council, with their collections and the rounds that serve the bins due, the monthly tonnage
 of New York City's collections, the urban centres of the Global Human Settlement Layer, with their growth and land
 use efficiency, and its 100 m grids of built-up surface, with a cellular automaton of urban growth calibrated on them,
-the entropy of the mix of land uses and the Spacematrix measures of density, pages of Google's 2D and 3D maps with
+the entropy of the mix of land uses and the Spacematrix measures of density, the datasets of Socrata's open data
+portals, among them New York City's 311 service requests, Chicago's building permits and Cambridge's participatory
+budgeting, with tickets split among crews and a budget allocated by its votes, the census tracts and American Community
+Survey tables of the United States Census Bureau, and the concentration index of a service by income, pages of Google's 2D and 3D maps with
 features of one's own drawn on them, and, for archaeological prospection, relief visualisations of lidar terrain models and the
 candidate features found in them, with the scheduled monuments of England to set them beside, and pages of these
 rasters beside imagery of the same ground. The functions that read
@@ -71,6 +74,8 @@ export river_levels, level_history, flood_warnings, drinking_water, eea_cities, 
 export wyndham_bins, bin_cycles, collection_tour, dsny_tonnage
 # Land use and spatial planning: the urban centres and the 100 m grids of the Global Human Settlement Layer, a cellular automaton of urban growth, the mix of land uses and the density of buildings
 export ghsl_centres, mollweide, ghsl_grid, neighbour_share, growth_model, grow_built, figure_of_merit, land_use_mix, spacematrix
+# Access to public services and citizen engagement: the open data of cities through Socrata, service requests, permits and participatory budgets, census tracts and the American Community Survey, crews, budgets and the concentration index
+export socrata, nyc_requests, chicago_permits, cambridge_budgeting, us_tracts, acs_table, crew_split, budget_allocation, concentration_index
 # Relief visualisation
 export local_relief, sky_view_factor, openness, terrain_slope, shaded_relief, layered_image
 # Candidate features and known sites
@@ -97,6 +102,7 @@ include("energy.jl")
 include("resilience.jl")
 include("waste.jl")
 include("landuse.jl")
+include("civic.jl")
 include("relief.jl")
 include("features.jl")
 include("maps.jl")

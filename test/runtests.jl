@@ -219,4 +219,25 @@ using SmartRegions, Test, Graphs, SparseArrays, Dates, JuMP, HiGHS
 		@test (land_use_mix([1, 1, 1, 1]), land_use_mix([5, 0, 0, 0]), land_use_mix([1, 1, 0, 0])) == (1.0, 0.0, 0.5) && !signbit(land_use_mix([5, 0, 0, 0]))
 		@test spacematrix(500, 1500, 1000) == (fsi = 1.5, gsi = 0.5, l = 3.0, osr = 1 / 3)
 	end
+
+	@testset "Tickets split among crews" begin
+		# Two pairs of points 1° apart on the equator: the first centre is the first of the two points farthest from the
+		# mean point, the second the point farthest from it, and each pair goes to its nearer centre
+		@test crew_split([0, 0.01, 1, 1.01], [0, 0, 0, 0], 2) == [1, 1, 2, 2]
+	end
+
+	@testset "A participatory budget allocated by votes" begin
+		# From 9: by votes, project 1 (5) leaves 4, project 2 (4) leaves 0; the most votes within 9 are those of projects
+		# 1, 3 and 4, 10 + 6 + 4 = 20 for 5 + 3 + 1, against 18 for 1 and 2; between equal votes the cheaper goes first
+		@test budget_allocation([10, 8, 6, 4], [5, 4, 3, 1], 9) == [1, 2]
+		@test budget_allocation([10, 8, 6, 4], [5, 4, 3, 1], 9; rule = :utilitarian) == [1, 3, 4]
+		@test budget_allocation([5, 5], [3, 2], 3) == [2]
+	end
+
+	@testset "Concentration index" begin
+		# Outcomes 1, 2, 3 by rising income, ranks 1/6, 1/2, 5/6: covariance 2/9, mean 2, so 2 × 2/9 / 2 = 2/9; weights
+		# 3 and 1 give ranks 3/8 and 7/8, mean 3/2, covariance 3/16, so 2 × 3/16 / (3/2) = 1/4
+		@test concentration_index([1, 2, 3], [10, 20, 30]) ≈ 2 / 9 && concentration_index([3, 2, 1], [10, 20, 30]) ≈ -2 / 9
+		@test concentration_index([1, 3], [1, 2]; weights = [3, 1]) ≈ 1 / 4
+	end
 end
