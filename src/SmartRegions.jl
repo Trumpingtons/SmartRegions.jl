@@ -27,7 +27,11 @@ on the same land from year to year, the Sentinel-2 scenes of a field from Earth 
 the daily weather of NASA POWER or of ERA5 through Open-Meteo, with growing degree-days, and the soil properties of SoilGrids, with the texture class,
 the groundwater levels, river flows and water withdrawals of France from Hub'Eau, with the trend of a series and the low
 flows of a river, the reference evapotranspiration, crop coefficients and soil water balance of FAO-56, the water a soil
-holds by Saxton and Rawls, and the Standardised Precipitation Index,
+holds by Saxton and Rawls, and the Standardised Precipitation Index, the residents of the GHSL's grid within a square on
+the ground, the urban clusters of the Degree of Urbanisation and the residents within a distance of roads, stops or
+services, OpenStreetMap's all-season roads and its services, the travel time from every node of a street network to
+the nearest service, the departures of each stop of a GTFS timetable, the eligibility of France's premises to fixed
+broadband and its mobile sites from Arcep, and the tiles of the speeds measured by Ookla's Speedtest,
 pages of Google's 2D and 3D maps with
 features of one's own drawn on them, and, for archaeological prospection, relief visualisations of lidar terrain models and the
 candidate features found in them, with the scheduled monuments of England to set them beside, and pages of these
@@ -88,6 +92,9 @@ export rpg_parcels, crop_sequences, crop_transitions, rotation_measures, sentine
 # Water resources and irrigation: Hub'Eau's groundwater levels, river flows and withdrawals, FAO-56, Saxton and Rawls, the SPI, trends and low flows
 export groundwater_wells, groundwater_levels, river_gauges, river_flows, water_withdrawals, vapour_pressure, extraterrestrial_radiation, wind_2m, reference_et,
 	crop_coefficient, soil_water_balance, available_water, gamma_parameters, precipitation_spi, mann_kendall, sens_slope, low_flows, flow_duration, dry_quantile
+# Rural access and connectivity: distances from GHSL cells, urban clusters, services, stops, ARCEP's broadband and mobile sites, Ookla's speeds
+export inverse_mollweide, ghsl_square, nearest_point, urban_clusters, share_within, road_points, ALL_SEASON, SEASONAL_SURFACES, osm_services, time_to_nearest,
+	stop_departures, arcep_broadband, arcep_sites, quadkey, ookla_quarters, ookla_tiles
 # Relief visualisation
 export local_relief, sky_view_factor, openness, terrain_slope, shaded_relief, layered_image
 # Candidate features and known sites
@@ -117,6 +124,7 @@ include("landuse.jl")
 include("civic.jl")
 include("agriculture.jl")
 include("water.jl")
+include("access.jl")
 include("relief.jl")
 include("features.jl")
 include("maps.jl")

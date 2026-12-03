@@ -344,4 +344,53 @@ using SmartRegions, Test, Graphs, SparseArrays, Dates, JuMP, HiGHS
 		# Nine years, 1 to 9: the dry one in five sits at (n + 1) / 5 = 2nd
 		@test dry_quantile(collect(1.0:9), 5) == 2
 	end
+
+	@testset "Inverse of World Mollweide" begin
+		# At the equator the map's edge, x = 2√2 R, is longitude 180; at x = 0 the top, y = √2 R, is the North Pole
+		R = 6378137.0
+		@test all(isapprox.(inverse_mollweide(2√2 * R, 0), (180, 0); atol = 1e-9)) && all(isapprox.(inverse_mollweide(0, √2 * R), (0, 90); atol = 1e-9))
+	end
+
+	@testset "Quadkeys of the Bing Maps tile system" begin
+		# Bing's example: the tile at x 3, y 5 of level 3 has the quadkey 213; its longitudes run from -45 to 0 and its
+		# latitudes from -40.98 to -66.51
+		@test quadkey(-20, -55.8, 3) == "213" && quadkey(0, 0, 1) == "3"
+	end
+
+	@testset "Urban clusters of the Degree of Urbanisation" begin
+		# Four cells of 1 km, each of 10 by 10 cells of 100 m: 3,000 and 2,500 residents side by side, 400 below the second,
+		# 100 below the first. The first three, all of 300 a km² or more, make 5,900 residents together; the fourth
+		# is below 300 a km²
+		x, y = -18_041_000 .+ 50 .+ 100 .* (0:19), 9_000_000 .- 50 .- 100 .* (0:19)
+		km = [3000 2500; 100 400]
+		values = [km[(i - 1) ÷ 10 + 1, (j - 1) ÷ 10 + 1] / 100 for i in 1:20, j in 1:20]
+		urban = urban_clusters((; values, x, y))
+		@test [urban[1, 1] urban[1, 11]; urban[11, 1] urban[11, 11]] == [true true; false true]
+		@test !any(urban_clusters((; values, x, y); residents = 6000))
+	end
+
+	@testset "Residents within a distance" begin
+		# 10, 20, 30 and 40 residents at 100, 600, 2,500 m and beyond reach: 10 of the 100 within 500 m; of the first column,
+		# 10 of 40
+		values, metres = [10.0 20; 30 40], [100 600; 2500 Inf]
+		@test share_within((; values), metres, 500) == (residents = 100, near = 10, share = 10)
+		@test share_within((; values), metres, 500; keep = [true false; true false]).share == 25
+	end
+
+	@testset "Nearest point to each cell" begin
+		# A cell at 0, 0: the points 0.01° north and 0.02° east lie 6,371,008.8 × π / 180 × 0.01 = 1,111.9508 m and twice
+		# that away; nothing lies within 1 km
+		grid = (; values = [1.0;;], x = [0.0], y = [0.0])
+		near = nearest_point(grid, [0.02, 0.0], [0.0, 0.01])
+		@test near.index == [2;;] && isapprox(near.metres[1], 1111.9508; atol = 1e-4)
+		@test nearest_point(grid, [0.02, 0.0], [0.0, 0.01]; within = 1000) == (index = [0;;], metres = [Inf;;])
+	end
+
+	@testset "Travel time to the nearest of several nodes" begin
+		# 1 → 2 in 10 s, 2 → 3 in 20 s, 3 → 1 in 5 s, and 4 alone: to 3, 30 s from 1 and 20 from 2; to 1 or 3, 20 from 2
+		g = SimpleDiGraph(4)
+		foreach(e -> add_edge!(g, e...), [(1, 2), (2, 3), (3, 1)])
+		net = (; g, seconds = sparse([1, 2, 3], [2, 3, 1], [10.0, 20, 5], 4, 4))
+		@test time_to_nearest(net, [3]) == [30, 20, 0, Inf] && time_to_nearest(net, [1, 3]) == [0, 20, 0, Inf]
+	end
 end
