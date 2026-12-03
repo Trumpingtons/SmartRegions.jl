@@ -114,4 +114,40 @@ using SmartRegions, Test, Graphs, SparseArrays, Dates, JuMP, HiGHS
 		b = battery_peakshave([10, 10, 10, 40], zeros(4); capacity = 30, power = 20, efficiency = 1, initial = 0)
 		@test isapprox([b.peak, maximum(b.grid), b.discharge[4], sum(b.charge)], fill(20, 4); atol = 1e-6)
 	end
+
+	@testset "Storms in a rainfall series" begin
+		# Hourly rain, each value the rain of the hour ending at its time: 2 and 4 mm ending at 2:00 and 3:00; 1 mm at
+		# 11:00, too little for a storm; 3 mm at 18:00, after six dry hours, which starts a storm, and 3 mm at 0:00, after
+		# five, which joins it. The storms run from 1:00 to 3:00 and from 17:00 to 0:00, with centroids 4/6 of an hour
+		# after 2:00 and 3 hours after 18:00
+		time = [DateTime(2024, 1, 1) + Hour(h) for h in 1:24]
+		rain = zeros(24); rain[[2, 3, 11, 18, 24]] = [2, 4, 1, 3, 3]
+		e = storm_events(time, rain; dry = 6, least = 5)
+		@test (e.start, e.stop, e.depth, e.peak, e.peak_time, e.centroid) == ([DateTime(2024, 1, 1, 1), DateTime(2024, 1, 1, 17)],
+			[DateTime(2024, 1, 1, 3), DateTime(2024, 1, 2)], [6.0, 6.0], [4.0, 3.0], [DateTime(2024, 1, 1, 3), DateTime(2024, 1, 1, 18)],
+			[DateTime(2024, 1, 1, 2, 40), DateTime(2024, 1, 1, 21)])
+	end
+
+	@testset "Quickflow above Hewlett and Hibbert's line" begin
+		# 1 km², a line rising 0.5 m³/s an hour from 1 m³/s at 0:00: 1.5 m³/s above it for the hour ending at 1:00, 5,400 m³
+		# or 5.4 mm, until the flow meets the line at 2:00; with no flow at the start, no quickflow
+		time = [DateTime(2024, 1, 1) + Hour(h) for h in 0:5]
+		q = event_quickflow(time, [1, 3, 2, 1.5, 1.5, 1.5], time[1], time[2]; area = 1, slope = 0.5)
+		@test q == (; depth = 5.4, volume = 5400.0, peak = 3.0, time_of_peak = time[2], end_of_event = time[3])
+		@test isnan(event_quickflow(time, [missing, 3, 2, 1, 1, 1], time[1], time[2]; area = 1).depth)
+	end
+
+	@testset "Curve numbers and the runoff equation" begin
+		# 24 mm of rain and 10 mm of runoff: S = 5(24 + 20 − √(400 + 1200)) = 20 mm and CN = 25400/274; the runoff
+		# equation gives back (24 − 4)²/(24 + 16) = 10 mm, and nothing for rain within the initial abstraction of 4 mm
+		cn = curve_number(24, 10)
+		@test cn == 25400 / 274 && curve_runoff(24, cn) ≈ 10 && curve_runoff(3, cn) == 0 && isnan(curve_number(5, 5))
+	end
+
+	@testset "Baseflow index and flashiness" begin
+		# One pass with α = 0.5 over flows 1, 3, 1: quickflow 0.75 × 2 = 1.5 on the second day and none on the third,
+		# baseflow 1, 1.5, 1 and index 3.5/5; a constant flow is all baseflow; flashiness (2 + 1 + 0)/(3 + 2 + 2)
+		b = baseflow_index([1, 3, 1]; alpha = 0.5, passes = 1)
+		@test (b.baseflow, b.index, baseflow_index(fill(2.0, 10)).index, flashiness([1, 3, 2, 2])) == ([1.0, 1.5, 1.0], 0.7, 1.0, 3 / 7)
+	end
 end
