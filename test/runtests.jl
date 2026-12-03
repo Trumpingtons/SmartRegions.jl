@@ -150,4 +150,23 @@ using SmartRegions, Test, Graphs, SparseArrays, Dates, JuMP, HiGHS
 		b = baseflow_index([1, 3, 1]; alpha = 0.5, passes = 1)
 		@test (b.baseflow, b.index, baseflow_index(fill(2.0, 10)).index, flashiness([1, 3, 2, 2])) == ([1.0, 1.5, 1.0], 0.7, 1.0, 3 / 7)
 	end
+
+	@testset "Collections of a bin from its fullness" begin
+		# Readings on 1, 2, 3, 4, 5, 7 and 8 January, given out of order: fullness 2, 4, 6, 1, 3, 8, 0. The falls on the 4th
+		# (from 6) and the 8th (from 8) are the collections, 4 days apart; the rises 2, 2, 2 and 5 span 1 + 1 + 1 + 2 days, so
+		# 11/5 a day; 6 and 8 are at the threshold of 6, 2 of the 7 readings
+		day = Date(2020, 1, 1) .+ Day.([0, 1, 2, 3, 4, 6, 7])
+		order = [7, 3, 5, 1, 6, 2, 4]
+		x = bin_cycles(day[order], [2, 4, 6, 1, 3, 8, 0][order]; threshold = 6)
+		@test (x.collections, x.before, x.days_between, x.days_full, x.share_full, x.rate) == ([Date(2020, 1, 4), Date(2020, 1, 8)], [6.0, 8.0], 4.0, 2, 2 / 7, 2.2)
+	end
+
+	@testset "A collection round by the nearest-neighbour rule and 2-opt" begin
+		# From stop 1 the nearest-neighbour rule goes 1, 2, 3, 4 and back: 1 + 1 + 10 + 10 = 22 minutes. Of the six rounds
+		# from stop 1, the shortest is 1, 2, 4, 3 and back: 1 + 2 + 2 + 2 = 7, which reversing stretches reaches; without
+		# the return, 1, 2, 4, 3 is also the shortest path, 1 + 2 + 2 = 5, against 12 by the nearest-neighbour rule
+		m = [0 1 5 5; 5 0 1 2; 2 5 0 10; 10 5 2 0]
+		@test (collection_tour(m), collection_tour(m; closed = false)) == ((order = [1, 2, 4, 3], minutes = 7), (order = [1, 2, 4, 3], minutes = 5))
+		@test_throws ErrorException collection_tour([0 Inf; 1 0])
+	end
 end

@@ -15,7 +15,9 @@ variations of the heat load of a network, the hourly output of a photovoltaic sy
 battery beside a building, the electricity of France from RTE's éCO2mix, the hourly air quality of European cities from
 the European Environment Agency, the sanitary checks of drinking water in France from Hub'Eau, the river levels, flood
 warnings, flows and rainfall of England from the Environment Agency, with the storms, quickflow, curve numbers, baseflow
-index and flashiness of a stream, the hourly observations of Météo-France's weather stations, pages of Google's 2D and 3D maps with features of
+index and flashiness of a stream, the hourly observations of Météo-France's weather stations, the daily fill levels of the
+smart bins of Wyndham City Council, with their collections and the rounds that serve the bins due, the monthly tonnage
+of New York City's collections, pages of Google's 2D and 3D maps with features of
 one's own drawn on them, and, for archaeological prospection, relief visualisations of lidar terrain models and the
 candidate features found in them, with the scheduled monuments of England to set them beside, and pages of these
 rasters beside imagery of the same ground. The functions that read
@@ -63,6 +65,8 @@ export pvgis_hourly, battery_selfuse, battery_peakshave, eco2mix
 # Urban climate and environmental resilience: weather stations, river flows and rainfall, storm runoff, river levels and floods, drinking water and air quality
 export meteofrance_hourly, hydrology_stations, hydrology_readings, storm_events, event_quickflow, curve_number, curve_runoff, baseflow_index, flashiness
 export river_levels, level_history, flood_warnings, drinking_water, eea_cities, eea_airquality
+# Smart waste and the circular economy: the fill levels of smart bins and their collections, collection rounds and the tonnage of a city
+export wyndham_bins, bin_cycles, collection_tour, dsny_tonnage
 # Relief visualisation
 export local_relief, sky_view_factor, openness, terrain_slope, shaded_relief, layered_image
 # Candidate features and known sites
@@ -87,6 +91,7 @@ include("mobility.jl")
 include("urban.jl")
 include("energy.jl")
 include("resilience.jl")
+include("waste.jl")
 include("relief.jl")
 include("features.jl")
 include("maps.jl")
