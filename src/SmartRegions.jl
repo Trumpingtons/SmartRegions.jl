@@ -34,7 +34,10 @@ the nearest service, the departures of each stop of a GTFS timetable, the eligib
 broadband and its mobile sites from Arcep, and the tiles of the speeds measured by Ookla's Speedtest, the annual
 maps of land cover of Impact Observatory and ESA WorldCover, Hansen's forest change and CORINE Land Cover with its
 changes, the median NDVI of a season of Sentinel-2, the cross-tabulation of two maps with the components of change and
-the quantity and allocation disagreement of Pontius, and landscape metrics with the effective mesh size,
+the quantity and allocation disagreement of Pontius, and landscape metrics with the effective mesh size, the hourly
+output of fixed and tracking photovoltaic systems from PVGIS, ERA5's hourly wind with Weibull fits and turbine power
+curves, the Copernicus DEM, the distance from each cell of a grid to the nearest marked cell, and OpenStreetMap's power
+network and protected areas,
 pages of Google's 2D and 3D maps with
 features of one's own drawn on them, and, for archaeological prospection, relief visualisations of lidar terrain models and the
 candidate features found in them, with the scheduled monuments of England to set them beside, and pages of these
@@ -47,7 +50,7 @@ module SmartRegions
 
 using DBInterface, Dates, Downloads, Tables, EzXML, Graphs, SparseArrays, ZipArchives, LinearAlgebra, Statistics
 using DataStructures: BinaryMinHeap
-using SpecialFunctions: gamma_inc, erfinv, erfc
+using SpecialFunctions: gamma, gamma_inc, erfinv, erfc
 
 # Places: boxes, projections and GeoJSON
 export around, utmzone, geojson, projected_box, columns_table
@@ -101,6 +104,8 @@ export inverse_mollweide, ghsl_square, nearest_point, urban_clusters, share_with
 # Land cover change: annual maps and their changes, Hansen's forest change, CORINE Land Cover, the NDVI of a season, landscape metrics
 export IO_CLASSES, WORLDCOVER_CLASSES, COMMON_CLASSES, IO_COMMON, WORLDCOVER_COMMON, CORINE_CLASSES, CORINE_LEVEL1, land_cover, forest_change, season_ndvi,
 	cell_polygons, recoded, cross_tabulation, change_components, map_agreement, patches, landscape_metrics, corine, corine_changes
+# Renewable energy siting: PVGIS's fixed and tracking systems, ERA5's hourly wind, Weibull fits, turbine power curves, the Copernicus DEM, cells under geometries, distances on a grid, OpenStreetMap's power network and protected areas
+export TURBINES, pvgis_series, era5_hourly, weibull_fit, wind_power_density, turbine_curve, turbine_output, wind_sectors, distance_to, osm_power, osm_protected, copernicus_dem, utm_grid, burned_cells
 # Relief visualisation
 export local_relief, sky_view_factor, openness, terrain_slope, shaded_relief, layered_image
 # Candidate features and known sites
@@ -132,6 +137,7 @@ include("agriculture.jl")
 include("water.jl")
 include("access.jl")
 include("landcover.jl")
+include("siting.jl")
 include("relief.jl")
 include("features.jl")
 include("maps.jl")

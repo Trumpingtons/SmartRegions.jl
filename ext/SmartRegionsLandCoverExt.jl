@@ -1,10 +1,10 @@
-# Maps of land cover, Hansen's forest change and the NDVI of a season of Sentinel-2, read with ArchGDAL.jl from
+# Maps of land cover, Hansen's forest change, the NDVI of a season of Sentinel-2 and the Copernicus DEM, read with ArchGDAL.jl from
 # Cloud-Optimised GeoTIFFs over HTTPS onto one grid of the UTM zone of the place: only the window of the square is read
 
 module SmartRegionsLandCoverExt
 
 using SmartRegions, ArchGDAL, DBInterface, Tables, Statistics, Downloads
-import SmartRegions: land_cover, forest_change, season_ndvi, cell_polygons
+import SmartRegions: land_cover, forest_change, season_ndvi, cell_polygons, copernicus_dem, burned_cells, utm_grid
 using SmartRegions: PLANETARY, WORLDCOVER, HANSEN, AGENT, CLEAR_CLASSES, fetched, quoted, utmzone, around
 
 const HTTP_OPTIONS = ["GDAL_DISABLE_READDIR_ON_OPEN" => "EMPTY_DIR", "CPL_VSIL_CURL_ALLOWED_EXTENSIONS" => ".tif,.vrt", "GDAL_HTTP_MAX_RETRY" => "4",
@@ -173,6 +173,64 @@ function cell_polygons(path::AbstractString, values::AbstractMatrix, x::Abstract
 		end
 	end
 	return count_written
+end
+
+# The tiles of 1° of the Copernicus DEM GLO-30 over the square, named by their lower-left corner
+function dem_hrefs(lon, lat, radius)
+	west, south, east, north = around(lon, lat, radius)
+	name(b, l) = "Copernicus_DSM_COG_10_$(b < 0 ? "S" : "N")$(lpad(abs(b), 2, '0'))_00_$(l < 0 ? "W" : "E")$(lpad(abs(l), 3, '0'))_00_DEM"
+	tiles = unique([name(b, l) for b in floor(Int, south):floor(Int, north), l in floor(Int, west):floor(Int, east)])
+	return ["https://copernicus-dem-30m.s3.amazonaws.com/$(t)/$(t).tif" for t in tiles]
+end
+
+utm_grid(lon::Real, lat::Real; radius::Real = 10000, cell::Real = 30) = local_grid(lon, lat, radius, cell)
+
+function copernicus_dem(lon::Real, lat::Real; radius::Real = 10000, cell::Real = 30, folder::AbstractString)
+	mkpath(folder)
+	grid = local_grid(lon, lat, radius, cell)
+	path = joinpath(folder, "dem_$(tag(lon, lat, radius, cell)).tif")
+	if !isfile(path)
+		hrefs = filter(dem_hrefs(lon, lat, radius)) do h  # the sea has no tiles
+			try
+				with_http(() -> ArchGDAL.read(ArchGDAL.destroy, "/vsicurl/" * h))
+				true
+			catch
+				false
+			end
+		end
+		isempty(hrefs) && error("The Copernicus DEM has no tile at $(lon), $(lat)")
+		warped(hrefs, grid, path; resampling = "bilinear")
+	end
+	values = ArchGDAL.read(path) do dataset
+		band = ArchGDAL.getband(dataset, 1)
+		v = Float64.(permutedims(ArchGDAL.read(band)))
+		missing_value = ArchGDAL.getnodatavalue(band)
+		missing_value === nothing || (v[v .== missing_value] .= NaN)
+		v
+	end
+	return (; values, x = grid.x, y = grid.y, epsg = grid.epsg)
+end
+
+function burned_cells(con, query::AbstractString, x::AbstractVector, y::AbstractVector, epsg::Integer; touched::Bool = false)
+	cell = abs(x[2] - x[1])
+	west, north = first(x) - cell / 2, first(y) + cell / 2
+	east, south = west + cell * length(x), north - cell * length(y)
+	filtered = "SELECT geom FROM ($(query)) WHERE geom IS NOT NULL"
+	only(Tables.columntable(DBInterface.execute(con, "SELECT count(*) AS n FROM ($(filtered))")).n) == 0 && return falses(length(y), length(x))
+	file = tempname() * ".fgb"
+	try
+		DBInterface.execute(con, """COPY (SELECT ST_Transform(geom, 'EPSG:4326', 'EPSG:$(epsg)', true) AS geom FROM ($(filtered)))
+			TO '$(quoted(file))' (FORMAT GDAL, DRIVER 'FlatGeobuf', SRS 'EPSG:$(epsg)')""")
+		ArchGDAL.read(file) do source
+			options = ["-burn", "1", "-te", string.((west, south, east, north))..., "-tr", string(cell), string(cell), "-ot", "Byte", "-of", "MEM", "-init", "0"]
+			touched && push!(options, "-at")
+			ArchGDAL.gdalrasterize(source, options) do raster
+				permutedims(ArchGDAL.read(raster, 1)) .== 1
+			end
+		end
+	finally
+		rm(file; force = true)
+	end
 end
 
 end

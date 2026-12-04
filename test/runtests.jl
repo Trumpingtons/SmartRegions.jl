@@ -422,4 +422,44 @@ using SmartRegions, Test, Graphs, SparseArrays, Dates, JuMP, HiGHS
 		@test (m.area, m.patches) == (5, 3) && all(isapprox.((m.mean_area, m.largest, m.edge_density, m.mesh), (5 / 3, 100 * 2 / 12, 1100 / 12, 0.75)))
 		@test landscape_metrics(falses(2, 2); cell = 30) == (area = 0, patches = 0, mean_area = 0.0, largest = 0, edge_density = 0, mesh = 0.0)
 	end
+
+	@testset "Weibull fits by maximum likelihood and by moments" begin
+		# Speeds 1 and e: the likelihood equation 1/k = (e^k)/(1 + e^k) - 1/2 is k tanh(k/2) = 2, whose root is twice that of
+		# x tanh x = 1, and c = ((1 + e^k)/2)^(1/k); speeds 2, 4 and 6 have a mean of 4 and a standard deviation of 2, so
+		# k = (2/4)^-1.086 and c = 4/Γ(1 + 1/k); a calm (0) is left out
+		ml = weibull_fit([1, exp(1), 0])
+		@test isapprox(ml.k, 2.399357280515468; rtol = 1e-9) && isapprox(ml.c, 2.111344648570565; rtol = 1e-9)
+		mm = weibull_fit([2, 4, 6]; method = :moments)
+		@test isapprox(mm.k, 2^1.086; rtol = 1e-12) && isapprox(mm.c, 4.516501628144302; rtol = 1e-9)
+		@test_throws ArgumentError weibull_fit([0, 3])
+	end
+
+	@testset "Wind power density from speeds and from a Weibull distribution" begin
+		# Half of 1.225 times the mean of 2³ and 4³, 36; and for k = 2, c = 1, half of 1.225 times Γ(2.5) = 3√π/4
+		@test wind_power_density([2, 4]) ≈ 22.05
+		@test wind_power_density(2, 1) ≈ 0.6125 * 3 * sqrt(pi) / 4
+	end
+
+	@testset "A turbine's output from its power curve" begin
+		# A curve of 0, 100, 300 and 500 kW at 3 to 6 m/s, cut in at 3.5 and out at 5.5 m/s
+		curve = (; speed = [3.0, 4, 5, 6], power = [0.0, 100, 300, 500], cut_in = 3.5, cut_out = 5.5)
+		@test turbine_output([2, 3.5, 4.5, 5.5, 5.6, 7], curve) == [0, 50, 200, 400, 0, 0]
+	end
+
+	@testset "Hours by sector of wind direction" begin
+		# Four sectors of 90 degrees centred on 0, 90, 180 and 270: 10 and 350 fall in the first, 100 in the second, 190 in
+		# the third
+		s = wind_sectors([1, 2, 3, 4], [10, 350, 100, 190]; sectors = 4)
+		@test (s.centre, s.share, s.mean_speed[1:3], isnan(s.mean_speed[4])) == ([0, 90, 180, 270], [50, 25, 25, 0], [1.5, 3, 4], true)
+	end
+
+	@testset "Exact Euclidean distance to the nearest marked cell" begin
+		# From the corner (1, 1) of a grid of 3 by 4 the far corner is √(2² + 3²) away; with a second mark at (3, 4), the
+		# cell (2, 2) is √2 from the first and √5 from the second; cells of 2 double the distances
+		one = falses(3, 4); one[1, 1] = true
+		@test distance_to(one; cell = 2) ≈ 2 .* [sqrt((i - 1)^2 + (j - 1)^2) for i in 1:3, j in 1:4]
+		two = copy(one); two[3, 4] = true
+		@test distance_to(two)[2, 2] ≈ sqrt(2) && distance_to(two)[3, 3] == 1
+		@test all(isinf, distance_to(falses(2, 2)))
+	end
 end

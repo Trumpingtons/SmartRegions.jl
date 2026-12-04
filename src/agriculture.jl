@@ -305,8 +305,17 @@ function era5_daily(con, lon::Real, lat::Real, from::Date, to::Date; variables =
 		folder::AbstractString, table::AbstractString = "weather")
 	names = join(variables, ",")
 	file = joinpath(mkpath(folder), "era5_$(round(lon; digits = 4))_$(round(lat; digits = 4))_$(Dates.format(from, "yyyymmdd"))_$(Dates.format(to, "yyyymmdd"))_$(replace(names, "," => "-")).csv")
-	url = "$(OPEN_METEO_ARCHIVE)?latitude=$(lat)&longitude=$(lon)&start_date=$(from)&end_date=$(to)&daily=$(names)&models=era5&wind_speed_unit=ms&timezone=auto&format=csv"
-	isfile(file) || try
+	open_meteo(file, "$(OPEN_METEO_ARCHIVE)?latitude=$(lat)&longitude=$(lon)&start_date=$(from)&end_date=$(to)&daily=$(names)&models=era5&wind_speed_unit=ms&timezone=auto&format=csv")
+	columns = join(["'day'"; ["'$(v)'" for v in variables]], ", ")
+	DBInterface.execute(con, """CREATE OR REPLACE TABLE $(table) AS SELECT * FROM read_csv('$(quoted(file))', skip = 3, header = true, names = [$(columns)],
+		nullstr = 'NaN', types = {'day': 'DATE'}) ORDER BY day""")
+	return scalar(con, "SELECT count(*) FROM $(table) WHERE $(join(("$(v) IS NOT NULL" for v in variables), " AND "))")
+end
+
+# The answer of Open-Meteo to `url`, downloaded once to `file`; past the limit of requests a minute, tried again a minute later
+function open_meteo(file, url)
+	isfile(file) && return file
+	try
 		fetched(url, file; source = "Open-Meteo's Historical Weather API", headers = [AGENT])
 	catch e
 		occursin("HTTP 429", sprint(showerror, e)) || rethrow()
@@ -314,10 +323,7 @@ function era5_daily(con, lon::Real, lat::Real, from::Date, to::Date; variables =
 		sleep(61)
 		fetched(url, file; source = "Open-Meteo's Historical Weather API", headers = [AGENT])
 	end
-	columns = join(["'day'"; ["'$(v)'" for v in variables]], ", ")
-	DBInterface.execute(con, """CREATE OR REPLACE TABLE $(table) AS SELECT * FROM read_csv('$(quoted(file))', skip = 3, header = true, names = [$(columns)],
-		nullstr = 'NaN', types = {'day': 'DATE'}) ORDER BY day""")
-	return scalar(con, "SELECT count(*) FROM $(table) WHERE $(join(("$(v) IS NOT NULL" for v in variables), " AND "))")
+	return file
 end
 
 """
