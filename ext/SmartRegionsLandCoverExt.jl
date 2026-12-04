@@ -1,10 +1,11 @@
-# Maps of land cover, Hansen's forest change, the NDVI of a season of Sentinel-2 and the Copernicus DEM, read with ArchGDAL.jl from
+# Maps of land cover, Hansen's forest change, the NDVI of a season of Sentinel-2, the Copernicus DEM, MODIS's burned area and
+# the burn severity of Sentinel-2, read with ArchGDAL.jl from
 # Cloud-Optimised GeoTIFFs over HTTPS onto one grid of the UTM zone of the place: only the window of the square is read
 
 module SmartRegionsLandCoverExt
 
-using SmartRegions, ArchGDAL, DBInterface, Tables, Statistics, Downloads
-import SmartRegions: land_cover, forest_change, season_ndvi, cell_polygons, copernicus_dem, burned_cells, utm_grid
+using SmartRegions, ArchGDAL, DBInterface, Tables, Statistics, Downloads, Dates
+import SmartRegions: land_cover, forest_change, season_ndvi, cell_polygons, copernicus_dem, burned_cells, utm_grid, burned_area, burn_severity
 using SmartRegions: PLANETARY, WORLDCOVER, HANSEN, AGENT, CLEAR_CLASSES, fetched, quoted, utmzone, around
 
 const HTTP_OPTIONS = ["GDAL_DISABLE_READDIR_ON_OPEN" => "EMPTY_DIR", "CPL_VSIL_CURL_ALLOWED_EXTENSIONS" => ".tif,.vrt", "GDAL_HTTP_MAX_RETRY" => "4",
@@ -101,19 +102,16 @@ function forest_change(lon::Real, lat::Real; radius::Real = 10000, cell::Real = 
 	return (; treecover = Int.(layer("treecover2000")), lossyear = Int.(layer("lossyear")), gain = layer("gain") .== 1, x = grid.x, y = grid.y, epsg = grid.epsg)
 end
 
-function season_ndvi(con, lon::Real, lat::Real; from, to, radius::Real = 5000, cloud::Real = 30, folder::AbstractString, table::AbstractString = "scenes")
-	mkpath(folder)
-	grid = local_grid(lon, lat, radius, 10)
-	path = joinpath(folder, "ndvi_$(from)_$(to)_$(cloud)_$(tag(lon, lat, radius, 10)).tif")
-	SmartRegions.sentinel2_scenes(con, around(lon, lat, radius); from, to, cloud, folder, table)
-	rows = Tables.columntable(DBInterface.execute(con, "SELECT id, CAST(acquired AS DATE) AS day, red, nir, scl, scale_factor, add_offset FROM $(table) ORDER BY acquired"))
-	n = length(grid.x)
+# The median of the normalised difference (a - b) / (a + b) of the bands `a` and `b` (columns of `rows`, the scenes of
+# sentinel2_scenes in order) in each cell of `grid`, each cell counted once a day where the scene classification sees it
+# clearly; kept at `path` with the number of days each cell was seen. Returns the median (NaN where never seen) and the days
+function season_median(rows, a::Symbol, b::Symbol, grid, path)
 	if isfile(path)
-		ndvi, clear = ArchGDAL.read(path) do dataset
-			permutedims(ArchGDAL.read(dataset, 1)), round.(Int, permutedims(ArchGDAL.read(dataset, 2)))
+		return ArchGDAL.read(path) do dataset
+			Float64.(permutedims(ArchGDAL.read(dataset, 1))), round.(Int, permutedims(ArchGDAL.read(dataset, 2)))
 		end
-		return (; ndvi = Float64.(ndvi), clear, scenes = length(rows.id), x = grid.x, y = grid.y, epsg = grid.epsg)
 	end
+	n = length(grid.x)
 	seen = [Float32[] for _ in 1:n, _ in 1:n]
 	day_of = indexin(rows.day, unique(rows.day))
 	seen_on = zeros(Int, n, n)  # a cell seen on a day in the scene of one tile is not counted again in that of another
@@ -122,28 +120,107 @@ function season_ndvi(con, lon::Real, lat::Real; from, to, radius::Real = 5000, c
 		scl = warped([rows.scl[k]], grid, joinpath(scratch, "scl_$(k).tif"))
 		ok = in.(scl, Ref(CLEAR_CLASSES))
 		any(ok) || continue
-		red, nir = warped([rows.red[k]], grid, joinpath(scratch, "red_$(k).tif")), warped([rows.nir[k]], grid, joinpath(scratch, "nir_$(k).tif"))
-		lowest = min(minimum(filter(!iszero, red); init = typemax(eltype(red))), minimum(filter(!iszero, nir); init = typemax(eltype(nir))))
+		first_band, second_band = warped([getproperty(rows, a)[k]], grid, joinpath(scratch, "a_$(k).tif")), warped([getproperty(rows, b)[k]], grid, joinpath(scratch, "b_$(k).tif"))
+		lowest = min(minimum(filter(!iszero, first_band); init = typemax(eltype(first_band))), minimum(filter(!iszero, second_band); init = typemax(eltype(second_band))))
 		scale, offset = rows.scale_factor[k], rows.add_offset[k]
 		added = offset < 0 && lowest < round(-offset / scale) ? 0.0 : offset
 		for i in eachindex(ok)
-			(ok[i] && red[i] > 0 && nir[i] > 0 && seen_on[i] != day_of[k]) || continue
-			r, v = red[i] * scale + added, nir[i] * scale + added
-			r + v > 0 || continue
-			push!(seen[i], Float32((v - r) / (v + r)))
+			(ok[i] && first_band[i] > 0 && second_band[i] > 0 && seen_on[i] != day_of[k]) || continue
+			u, v = first_band[i] * scale + added, second_band[i] * scale + added
+			u + v > 0 || continue
+			push!(seen[i], Float32((u - v) / (u + v)))
 			seen_on[i] = day_of[k]
 		end
 	end
 	rm(scratch; recursive = true)
-	ndvi = [isempty(s) ? NaN : Float64(median(s)) for s in seen]
+	values = [isempty(s) ? NaN : Float64(median(s)) for s in seen]
 	clear = length.(seen)
 	ArchGDAL.create(path; driver = ArchGDAL.getdriver("GTiff"), width = n, height = n, nbands = 2, dtype = Float32) do dataset
-		ArchGDAL.write!(dataset, permutedims(Float32.(ndvi)), 1)
+		ArchGDAL.write!(dataset, permutedims(Float32.(values)), 1)
 		ArchGDAL.write!(dataset, permutedims(Float32.(clear)), 2)
-		ArchGDAL.setgeotransform!(dataset, [grid.west, 10.0, 0.0, grid.north, 0.0, -10.0])
+		ArchGDAL.setgeotransform!(dataset, [grid.west, Float64(grid.cell), 0.0, grid.north, 0.0, -Float64(grid.cell)])
 		ArchGDAL.setproj!(dataset, ArchGDAL.toWKT(ArchGDAL.importEPSG(grid.epsg)))
 	end
+	return values, clear
+end
+
+function season_ndvi(con, lon::Real, lat::Real; from, to, radius::Real = 5000, cloud::Real = 30, folder::AbstractString, table::AbstractString = "scenes")
+	mkpath(folder)
+	grid = local_grid(lon, lat, radius, 10)
+	path = joinpath(folder, "ndvi_$(from)_$(to)_$(cloud)_$(tag(lon, lat, radius, 10)).tif")
+	SmartRegions.sentinel2_scenes(con, around(lon, lat, radius); from, to, cloud, folder, table)
+	rows = Tables.columntable(DBInterface.execute(con, "SELECT id, CAST(acquired AS DATE) AS day, red, nir, scl, scale_factor, add_offset FROM $(table) ORDER BY acquired"))
+	ndvi, clear = season_median(rows, :nir, :red, grid, path)
 	return (; ndvi, clear, scenes = length(rows.id), x = grid.x, y = grid.y, epsg = grid.epsg)
+end
+
+function burn_severity(con, lon::Real, lat::Real; before, after, radius::Real = 10000, cell::Real = 20, cloud::Real = 30, folder::AbstractString,
+		table::AbstractString = "scenes")
+	mkpath(folder)
+	grid = local_grid(lon, lat, radius, cell)
+	period(dates) = begin
+		from, to = Date(first(dates)), Date(last(dates))
+		SmartRegions.sentinel2_scenes(con, around(lon, lat, radius); from, to, cloud, folder, table)
+		rows = Tables.columntable(DBInterface.execute(con, "SELECT id, CAST(acquired AS DATE) AS day, nir08, swir22, scl, scale_factor, add_offset FROM $(table) WHERE nir08 IS NOT NULL AND swir22 IS NOT NULL ORDER BY acquired"))
+		nbr, _ = season_median(rows, :nir08, :swir22, grid, joinpath(folder, "nbr_$(from)_$(to)_$(cloud)_$(tag(lon, lat, radius, cell)).tif"))
+		nbr, length(rows.id)
+	end
+	nbr_before, scenes_before = period(before)
+	nbr_after, scenes_after = period(after)
+	return (; dnbr = nbr_before .- nbr_after, before = nbr_before, after = nbr_after, scenes = (before = scenes_before, after = scenes_after), x = grid.x, y = grid.y, epsg = grid.epsg)
+end
+
+# A token of the Planetary Computer for the container `container` of the storage account `account`, which needs no account
+function container_token(account, container)
+	text = String(take!(Downloads.download("$(PLANETARY)/sas/v1/token/$(account)/$(container)", IOBuffer(); headers = [AGENT])))
+	return replace(match(r"\"token\"\s*:\s*\"(?<t>[^\"]+)\"", text)[:t], "\\u0026" => "&")
+end
+
+function burned_area(lon::Real, lat::Real; from, to, radius::Real = 25000, cell::Real = 500, folder::AbstractString)
+	mkpath(folder)
+	grid = local_grid(lon, lat, radius, cell)
+	box = around(lon, lat, radius)
+	first_month, last_month = Date(year(from), month(from), 1), Date(year(to), month(to), 1)
+	last_month < first_month && throw(ArgumentError("from is before to"))
+	stamp = last_month > today() - Year(1) ? "_$(today())" : ""  # a recent range is asked again on another day, for the months added since
+	stem = "modis_items_$(join(round.(box; digits = 4), "_"))_$(first_month)_$(last_month)$(stamp)"
+	url = "$(PLANETARY)/stac/v1/search?collections=modis-64A1-061&bbox=$(join(box, ","))&datetime=$(first_month)T00:00:00Z/$(lastdayofmonth(last_month))T23:59:59Z&limit=100"
+	hrefs = Dict{Date, Vector{String}}()
+	page = 0
+	while url !== nothing
+		page += 1
+		file = joinpath(folder, "$(stem)_$(page).json")
+		isfile(file) || fetched(url, file; source = "the Planetary Computer", headers = [AGENT])
+		text = read(file, String)
+		for m in eachmatch(r"\"href\"\s*:\s*\"(?<h>https://[^\"]+\.A(?<y>[0-9]{4})(?<d>[0-9]{3})\.[^\"]+_Burn_Date\.tif)\"", text)
+			month_start = Date(parse(Int, m[:y])) + Day(parse(Int, m[:d]) - 1)
+			first_month <= month_start <= last_month && union!(get!(hrefs, month_start, String[]), [m[:h]])
+		end
+		next = match(r"\{[^{}]*\"rel\"\s*:\s*\"next\"[^{}]*\}", text)
+		url = next === nothing ? nothing : replace(match(r"\"href\"\s*:\s*\"(?<h>[^\"]+)\"", next.match)[:h], "\\u0026" => "&")
+	end
+	token = nothing
+	days, cells, months, absent, unmapped = Date[], Int[], Date[], Date[], Int[]
+	for month_start in first_month:Month(1):last_month
+		if !haskey(hrefs, month_start)
+			push!(absent, month_start)
+			continue
+		end
+		path = joinpath(folder, "mcd64a1_$(Dates.format(month_start, "yyyymm"))_$(tag(lon, lat, radius, cell)).tif")
+		if !isfile(path)
+			token === nothing && (token = container_token("modiseuwest", "modis-061-cogs"))
+			warped(["$(h)?$(token)" for h in sort(hrefs[month_start])], grid, path)
+		end
+		burn_date = warped(String[], grid, path)
+		push!(months, month_start)
+		push!(unmapped, count(==(-1), burn_date))
+		for i in eachindex(burn_date)
+			burn_date[i] > 0 || continue
+			push!(days, Date(year(month_start)) + Day(burn_date[i] - 1))
+			push!(cells, i)
+		end
+	end
+	return (; day = days, cell = cells, months, absent, unmapped, x = grid.x, y = grid.y, epsg = grid.epsg)
 end
 
 function cell_polygons(path::AbstractString, values::AbstractMatrix, x::AbstractVector, y::AbstractVector, epsg::Integer; block::Integer = 1, keep = nothing,

@@ -160,7 +160,7 @@ The scenes of Sentinel-2 Level-2A over the box `(west, south, east, north)`, in 
 to the date `to`, with no more than `cloud` per cent of cloud over the whole scene, from Earth Search, Element 84's STAC
 catalogue of the Sentinel-2 archive on Amazon Web Services, without an account. The pages of the search are kept in
 `folder`. The table `table` has a row for each scene: `id`, `acquired`, `cloud`, `epsg` (the UTM zone of its grid) and,
-for the bands `red` (B04), `nir` (B08), `rededge` (B05) and the scene classification `scl`, the address of the
+for the bands `red` (B04), `nir` (B08), `rededge` (B05), `nir08` (B8A), `swir22` (B12) and the scene classification `scl`, the address of the
 Cloud-Optimised GeoTIFF, and the `scale_factor` and `add_offset` by which the stored integers of the bands become reflectance,
 as the catalogue gives them (the offset of −0.1 of ESA's processing baseline 04.00 and later, unless the catalogue says it
 was taken off already). A place on the edge of two tiles of the grid has two scenes a day. Returns the number of scenes.
@@ -182,6 +182,7 @@ function sentinel2_scenes(con, box; from::Date, to::Date, cloud::Real = 60, fold
 	SELECT x->>'id' AS id, CAST(x->>'/properties/datetime' AS TIMESTAMP) AS acquired, CAST(x->>'/properties/eo:cloud_cover' AS DOUBLE) AS cloud,
 		CAST(x->>'/properties/proj:epsg' AS INTEGER) AS epsg,
 		x->>'/assets/red/href' AS red, x->>'/assets/nir/href' AS nir, x->>'/assets/rededge1/href' AS rededge, x->>'/assets/scl/href' AS scl,
+		x->>'/assets/nir08/href' AS nir08, x->>'/assets/swir22/href' AS swir22,
 		coalesce(TRY_CAST(x->>'/assets/red/raster:bands/0/scale' AS DOUBLE), 0.0001) AS scale_factor,
 		CASE WHEN coalesce(TRY_CAST(x->>'/properties/earthsearch:boa_offset_applied' AS BOOLEAN), false) THEN 0.0
 			ELSE coalesce(TRY_CAST(x->>'/assets/red/raster:bands/0/offset' AS DOUBLE), 0.0) END AS add_offset
@@ -313,15 +314,15 @@ function era5_daily(con, lon::Real, lat::Real, from::Date, to::Date; variables =
 end
 
 # The answer of Open-Meteo to `url`, downloaded once to `file`; past the limit of requests a minute, tried again a minute later
-function open_meteo(file, url)
+function open_meteo(file, url; source = "Open-Meteo's Historical Weather API")
 	isfile(file) && return file
 	try
-		fetched(url, file; source = "Open-Meteo's Historical Weather API", headers = [AGENT])
+		fetched(url, file; source, headers = [AGENT])
 	catch e
 		occursin("HTTP 429", sprint(showerror, e)) || rethrow()
 		@info "Open-Meteo's limit of requests a minute was reached: trying again in a minute"
 		sleep(61)
-		fetched(url, file; source = "Open-Meteo's Historical Weather API", headers = [AGENT])
+		fetched(url, file; source, headers = [AGENT])
 	end
 	return file
 end

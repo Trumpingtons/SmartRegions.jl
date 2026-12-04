@@ -462,4 +462,93 @@ using SmartRegions, Test, Graphs, SparseArrays, Dates, JuMP, HiGHS
 		@test distance_to(two)[2, 2] ≈ sqrt(2) && distance_to(two)[3, 3] == 1
 		@test all(isinf, distance_to(falses(2, 2)))
 	end
+	@testset "L-moments, Gumbel and GEV fits by L-moments" begin
+		# For 1, 2, 3, 4, 10: b0 = 4, b1 = 15/5 = 3, b2 = 12.5/5 = 2.5, so l1 = 4, l2 = 2, l3 = 1 and t3 = 0.5; the Gumbel
+		# scale is 2/ln 2 and its location 4 less Euler's constant times it; the GEV from z = 2/3.5 − ln 2/ln 3 (Hosking,
+		# Wallis and Wood), its values computed apart with Python's math.gamma
+		x = [3, 10, 1, 4, 2]
+		@test all(values(lmoments(x)) .≈ (4, 2, 1, 0.5))
+		gu = gumbel_fit(x)
+		@test gu.scale ≈ 2.8853900817779268 && gu.location ≈ 2.3345076454462657
+		gv = gev_fit(x)
+		@test gv.location ≈ 1.9135904757934803 && gv.scale ≈ 1.4985212485983537 && gv.shape ≈ -0.45715651985590605
+		@test return_level(gu, 100) ≈ 15.607732599085805 && return_level(gv, 100) ≈ 25.483810705026215
+		@test return_period(gu, 10) ≈ 14.754427400141706 && return_period(gv, 10) ≈ 15.679348128709993
+		@test return_period(gv, return_level(gv, 50)) ≈ 50
+		# Gringorten: ranks 3, 1, 2 of 3 are not exceeded with (r − 0.44)/3.12
+		@test empirical_return_period([3, 1, 2]) ≈ [1 / (1 - 2.56 / 3.12), 1 / (1 - 0.56 / 3.12), 2]
+	end
+
+	@testset "Annual maxima and minima" begin
+		# 2020 complete with its highest value on 10 March, 2021 with values on half its days only; water years from
+		# October name 2019 the days up to September 2020
+		days = collect(Date(2020, 1, 1):Day(1):Date(2021, 12, 31))
+		values = [d == Date(2020, 3, 10) ? 50.0 : d == Date(2020, 3, 11) ? -5.0 : year(d) == 2021 && isodd(dayofyear(d)) ? NaN : 1.0 for d in days]
+		a = annual_maxima(days, values)
+		@test (a.years, a.values, a.days) == ([2020], [50.0], [Date(2020, 3, 10)])
+		@test annual_maxima(days, values; least = 0.4).years == [2020, 2021]
+		@test annual_maxima(days, values; lowest = true).values == [-5.0]
+		@test annual_maxima(days, values; first_month = 10, least = 0).years == [2019, 2020, 2021]
+	end
+
+	@testset "Magnitude of completeness and b-value" begin
+		# The bin of 1.2 holds the most events, plus 0.2; for 2.0, 2.1, 2.3, 2.0, 2.6 of 2.0 or more, the mean 2.2 gives
+		# b = log10(e)/(2.2 − 1.95) and Shi and Bolt's deviation 2.30b²√(0.26/20)
+		@test completeness_magnitude([1.0, 1.1, 1.1, 1.2, 1.2, 1.2, 1.3, 1.5]) ≈ 1.4
+		b = b_value([2.0, 2.1, 2.3, 2.0, 2.6, 1.9]; completeness = 2.0)
+		@test b.n == 5 && b.b ≈ 1.7371779276130057 && b.sd ≈ 0.7913855522935017 && b.a ≈ 4.173325859562031
+	end
+
+	@testset "Modified Omori law by maximum likelihood" begin
+		# 300 times drawn at the quantiles of K/(t + 0.1)^1.2 on (0, 10]; the fit matches the best point of a fine grid
+		# of the log-likelihood written out here
+		c0, p0, T = 0.1, 1.2, 10.0
+		A(c, p, a, b) = ((b + c)^(1 - p) - (a + c)^(1 - p)) / (1 - p)
+		t = [((c0^(1 - p0) + (1 - p0) * A(c0, p0, 0, T) * (i - 0.5) / 300))^(1 / (1 - p0)) - c0 for i in 1:300]
+		loglik(c, p) = 300 * log(300 / A(c, p, 0, T)) - 300 - p * sum(log.(t .+ c))
+		grid = [(c, p) for c in exp.(range(log(0.01), log(1); length = 401)), p in range(0.8, 1.6; length = 400)]  # p = 1 left out of the formula
+		best = grid[argmax([loglik(g...) for g in grid])]
+		o = omori_fit(t; stop = T)
+		@test abs(log(o.c) - log(best[1])) < 0.02 && abs(o.p - best[2]) < 0.003 && o.K ≈ 300 / A(o.c, o.p, 0, T)
+	end
+
+	@testset "Calendar percentiles, spells and indices of extreme temperature" begin
+		# The values of 2000 are their day of the year: the 90th percentile of the window of 9 April is 98 + 0.9 × 4; the
+		# window of 1 January reaches back to 30 and 31 December
+		days = collect(Date(2000, 1, 1):Day(1):Date(2000, 12, 31))
+		thresholds = calendar_percentile(days, Float64.(dayofyear.(days)); base = (2000, 2000))
+		@test thresholds[100] ≈ 101.6 && thresholds[1] ≈ 365.6
+		# Six days above the thresholds, a day below, then three; a missing day breaks a spell, so that four days and five
+		# make none
+		ten = collect(Date(2001, 5, 1):Day(1):Date(2001, 5, 10))
+		s = spells(ten, [1, 1, 1, 3, 1, 1, 0, 1, 1, 1], zeros(366))
+		@test (s.starts, s.lengths, s.extremes) == ([Date(2001, 5, 1)], [6], [3.0])
+		@test isempty(spells(ten[[1:4; 6:10]], ones(9), zeros(366)).starts)
+		# Two years of 30 °C days and 21 °C nights, with three nights of −1 °C at the start of 2001
+		two = collect(Date(2000, 1, 1):Day(1):Date(2001, 12, 31))
+		tn = [d < Date(2001, 1, 4) && year(d) == 2001 ? -1.0 : 21.0 for d in two]
+		c = climate_indices(two, fill(30.0, length(two)), tn; base = (2000, 2001))
+		@test c == (; years = [2000, 2001], summer_days = [366, 365], tropical_nights = [366, 362], frost_days = [0, 3], ice_days = [0, 0],
+			txx = [30.0, 30.0], tnn = [21.0, -1.0], warm_spell_days = [0, 0], cold_spell_days = [0, 0])
+	end
+
+	@testset "Saffir-Simpson categories" begin
+		@test saffir_simpson.([33, 34, 63, 64, 83, 96, 112, 113, 136, 137]) == [-1, 0, 0, 1, 2, 3, 3, 4, 4, 5]
+		@test ismissing(saffir_simpson(missing))
+	end
+
+	@testset "Rain events, thresholds and frequency ratios" begin
+		# The event ends on the last day (6 mm) and goes back to 3 mm after two dry days: 4 days, 3 + 4 + 0 + 6 mm; none when
+		# the last two days are dry; truncated when the series starts within it
+		@test rain_event([0, 5, 5, 0, 0, 3, 4, 0, 6]) == (; duration = 4, total = 13.0, truncated = false)
+		@test rain_event([5, 5, 0, 0]).duration == 0
+		@test rain_event([2, 2, 0, 3]) == (; duration = 4, total = 7.0, truncated = true)
+		# log10 E = 1.1, 1.4, 2.1, 2.4 at log10 D = 0 to 3: the least-squares line 1.06 + 0.46x, whose residuals 0.04, −0.12,
+		# 0.12, −0.04 have the 5% quantile −0.12 + 0.15 × 0.08
+		t = power_threshold([1, 10, 100, 1000, 0], 10 .^ [1.1, 1.4, 2.1, 2.4, 1.0])
+		@test t.n == 4 && t.gamma ≈ 0.46 && t.alpha ≈ 10^1.06 && t.threshold_alpha ≈ 10^(1.06 - 0.108)
+		# Two of three events in class 1, which has one cell of five
+		f = frequency_ratio([1, 1, 2], [1, 2, 2, 2, 3], [1, 2, 3, 4])
+		@test f[1:3] ≈ [10 / 3, 5 / 9, 0] && isnan(f[4])
+	end
 end

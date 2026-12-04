@@ -37,7 +37,11 @@ changes, the median NDVI of a season of Sentinel-2, the cross-tabulation of two 
 the quantity and allocation disagreement of Pontius, and landscape metrics with the effective mesh size, the hourly
 output of fixed and tracking photovoltaic systems from PVGIS, ERA5's hourly wind with Weibull fits and turbine power
 curves, the Copernicus DEM, the distance from each cell of a grid to the nearest marked cell, and OpenStreetMap's power
-network and protected areas,
+network and protected areas, the burned area of MODIS and the burn severity of Sentinel-2, the river discharge of GloFAS,
+the earthquakes of the FDSN event services with the magnitude of completeness, the b-value and the decay of
+aftershocks, the indices of extreme temperature of the ETCCDI, the annual extremes and their Gumbel and GEV
+distributions by L-moments, the tracks of tropical storms of IBTrACS, NASA's Global Landslide Catalog with the rain
+before each landslide and rainfall thresholds,
 pages of Google's 2D and 3D maps with
 features of one's own drawn on them, and, for archaeological prospection, relief visualisations of lidar terrain models and the
 candidate features found in them, with the scheduled monuments of England to set them beside, and pages of these
@@ -106,6 +110,10 @@ export IO_CLASSES, WORLDCOVER_CLASSES, COMMON_CLASSES, IO_COMMON, WORLDCOVER_COM
 	cell_polygons, recoded, cross_tabulation, change_components, map_agreement, patches, landscape_metrics, corine, corine_changes
 # Renewable energy siting: PVGIS's fixed and tracking systems, ERA5's hourly wind, Weibull fits, turbine power curves, the Copernicus DEM, cells under geometries, distances on a grid, OpenStreetMap's power network and protected areas
 export TURBINES, pvgis_series, era5_hourly, weibull_fit, wind_power_density, turbine_curve, turbine_output, wind_sectors, distance_to, osm_power, osm_protected, copernicus_dem, utm_grid, burned_cells
+# Natural hazards: MODIS's burned area and Sentinel-2's burn severity, GloFAS's discharge, annual extremes and their distributions, earthquakes, extreme temperature, tropical storms, landslides
+export burned_area, burn_severity, glofas_discharge, annual_maxima, lmoments, gumbel_fit, gev_fit, return_level, return_period, empirical_return_period,
+	fdsn_events, completeness_magnitude, b_value, omori_fit, calendar_percentile, spells, climate_indices, ibtracs, saffir_simpson, storms_near,
+	landslide_catalog, era5_before, rain_event, power_threshold, frequency_ratio
 # Relief visualisation
 export local_relief, sky_view_factor, openness, terrain_slope, shaded_relief, layered_image
 # Candidate features and known sites
@@ -138,6 +146,7 @@ include("water.jl")
 include("access.jl")
 include("landcover.jl")
 include("siting.jl")
+include("hazards.jl")
 include("relief.jl")
 include("features.jl")
 include("maps.jl")
