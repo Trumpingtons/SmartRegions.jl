@@ -1,0 +1,178 @@
+# Maps of land cover, Hansen's forest change and the NDVI of a season of Sentinel-2, read with ArchGDAL.jl from
+# Cloud-Optimised GeoTIFFs over HTTPS onto one grid of the UTM zone of the place: only the window of the square is read
+
+module SmartRegionsLandCoverExt
+
+using SmartRegions, ArchGDAL, DBInterface, Tables, Statistics, Downloads
+import SmartRegions: land_cover, forest_change, season_ndvi, cell_polygons
+using SmartRegions: PLANETARY, WORLDCOVER, HANSEN, AGENT, CLEAR_CLASSES, fetched, quoted, utmzone, around
+
+const HTTP_OPTIONS = ["GDAL_DISABLE_READDIR_ON_OPEN" => "EMPTY_DIR", "CPL_VSIL_CURL_ALLOWED_EXTENSIONS" => ".tif,.vrt", "GDAL_HTTP_MAX_RETRY" => "4",
+	"GDAL_HTTP_RETRY_DELAY" => "2", "GDAL_HTTP_TIMEOUT" => "120", "GDAL_HTTP_MULTIRANGE" => "YES", "GDAL_HTTP_MERGE_CONSECUTIVE_RANGES" => "YES"]
+
+with_http(f) = ArchGDAL.environment(f; globalconfig = HTTP_OPTIONS)
+
+# The square of `radius` metres each side of the point, on a grid of `cell` metres of the point's UTM zone
+function local_grid(lon, lat, radius, cell)
+	epsg = parse(Int, last(split(utmzone(lon, lat), ":")))
+	point = ArchGDAL.createpoint(lon, lat)
+	ArchGDAL.createcoordtrans(ArchGDAL.importEPSG(4326; order = :trad), ArchGDAL.importEPSG(epsg; order = :trad)) do ct
+		ArchGDAL.transform!(point, ct)
+	end
+	x, y = round(ArchGDAL.getx(point, 0) / cell) * cell, round(ArchGDAL.gety(point, 0) / cell) * cell
+	half = ceil(radius / cell) * cell
+	west, south, east, north = x - half, y - half, x + half, y + half
+	n = round(Int, 2half / cell)
+	return (; epsg, west, south, east, north, cell, x = west .+ cell .* ((1:n) .- 0.5), y = north .- cell .* ((1:n) .- 0.5))
+end
+
+# The band 1 of the files `hrefs` warped onto the grid, kept as a GeoTIFF at `path`; a matrix of a row for each row of
+# cells from north to south
+function warped(hrefs, grid, path; resampling = "near")
+	if !isfile(path)
+		with_http() do
+			sources = [ArchGDAL.read("/vsicurl/" * h) for h in hrefs]
+			try
+				options = ["-t_srs", "EPSG:$(grid.epsg)", "-te", string.((grid.west, grid.south, grid.east, grid.north))..., "-tr", string(grid.cell), string(grid.cell),
+					"-r", resampling, "-of", "GTiff", "-co", "COMPRESS=DEFLATE"]
+				partial = path * ".part"
+				ArchGDAL.gdalwarp(sources, options; dest = partial) do w end
+				mv(partial, path; force = true)
+			finally
+				foreach(ArchGDAL.destroy, sources)
+			end
+		end
+	end
+	return ArchGDAL.read(path) do dataset
+		permutedims(ArchGDAL.read(dataset, 1))
+	end
+end
+
+tag(lon, lat, radius, cell) = "$(round(lon; digits = 5))_$(round(lat; digits = 5))_$(round(Int, radius))_$(cell)"
+
+function planetary_token(collection)
+	text = String(take!(Downloads.download("$(PLANETARY)/sas/v1/token/$(collection)", IOBuffer(); headers = [AGENT])))
+	return match(r"\"token\"\s*:\s*\"(?<t>[^\"]+)\"", text)[:t]
+end
+
+function io_hrefs(lon, lat, radius, year, folder)
+	box = around(lon, lat, radius)
+	file = joinpath(folder, "io_items_$(year)_$(join(round.(box; digits = 4), "_")).json")
+	isfile(file) || fetched("$(PLANETARY)/stac/v1/search?collections=io-lulc-annual-v02&bbox=$(join(box, ","))&datetime=$(year)-01-01T00:00:00Z/$(year)-12-31T23:59:59Z&limit=50",
+		file; source = "the Planetary Computer", headers = [AGENT])
+	hrefs = unique([m[:h] for m in eachmatch(r"\"href\"\s*:\s*\"(?<h>https://[^\"]+io-annual-lulc-v02/[^\"]+\.tif)\"", read(file, String))])
+	filter!(h -> occursin("_$(year)0101-", h), hrefs)  # an item of the year before ends on 1 January and is found too
+	isempty(hrefs) && error("The Planetary Computer has no map of Impact Observatory of $(year) at $(lon), $(lat)")
+	token = planetary_token("io-lulc-annual-v02")
+	return ["$(h)?$(token)" for h in hrefs]
+end
+
+function worldcover_hrefs(lon, lat, radius, year)
+	version = Dict(2020 => "v100", 2021 => "v200")[year]
+	west, south, east, north = around(lon, lat, radius)
+	name(b, l) = (b < 0 ? "S" : "N") * lpad(abs(b), 2, '0') * (l < 0 ? "W" : "E") * lpad(abs(l), 3, '0')
+	tiles = unique([name(3floor(Int, b / 3), 3floor(Int, l / 3)) for b in (south, north), l in (west, east)])
+	return ["$(WORLDCOVER)/$(version)/$(year)/map/ESA_WorldCover_10m_$(year)_$(version)_$(t)_Map.tif" for t in tiles]
+end
+
+function land_cover(product::AbstractString, lon::Real, lat::Real; year::Integer, radius::Real = 5000, cell::Real = 10, folder::AbstractString)
+	product in ("io", "worldcover") || throw(ArgumentError("product is \"io\" or \"worldcover\""))
+	product == "io" && !(2017 <= year <= 2023) && throw(ArgumentError("Impact Observatory's maps are of 2017 to 2023"))
+	product == "worldcover" && !(year in (2020, 2021)) && throw(ArgumentError("ESA WorldCover's maps are of 2020 and 2021"))
+	mkpath(folder)
+	grid = local_grid(lon, lat, radius, cell)
+	path = joinpath(folder, "$(product)_$(year)_$(tag(lon, lat, radius, cell)).tif")
+	values = isfile(path) ? warped(String[], grid, path) :
+		warped(product == "io" ? io_hrefs(lon, lat, radius, year, folder) : worldcover_hrefs(lon, lat, radius, year), grid, path)
+	return (; values, x = grid.x, y = grid.y, epsg = grid.epsg)
+end
+
+function hansen_hrefs(layer, lon, lat, radius)
+	west, south, east, north = around(lon, lat, radius)
+	name(b, l) = lpad(abs(b), 2, '0') * (b < 0 ? "S" : "N") * "_" * lpad(abs(l), 3, '0') * (l < 0 ? "W" : "E")
+	tiles = unique([name(10ceil(Int, b / 10), 10floor(Int, l / 10)) for b in (south, north), l in (west, east)])
+	return ["$(HANSEN)/Hansen_GFC-2024-v1.12_$(layer)_$(t).tif" for t in tiles]
+end
+
+function forest_change(lon::Real, lat::Real; radius::Real = 10000, cell::Real = 30, folder::AbstractString)
+	mkpath(folder)
+	grid = local_grid(lon, lat, radius, cell)
+	layer(name) = warped(hansen_hrefs(name, lon, lat, radius), grid, joinpath(folder, "hansen_$(name)_$(tag(lon, lat, radius, cell)).tif"))
+	return (; treecover = Int.(layer("treecover2000")), lossyear = Int.(layer("lossyear")), gain = layer("gain") .== 1, x = grid.x, y = grid.y, epsg = grid.epsg)
+end
+
+function season_ndvi(con, lon::Real, lat::Real; from, to, radius::Real = 5000, cloud::Real = 30, folder::AbstractString, table::AbstractString = "scenes")
+	mkpath(folder)
+	grid = local_grid(lon, lat, radius, 10)
+	path = joinpath(folder, "ndvi_$(from)_$(to)_$(cloud)_$(tag(lon, lat, radius, 10)).tif")
+	SmartRegions.sentinel2_scenes(con, around(lon, lat, radius); from, to, cloud, folder, table)
+	rows = Tables.columntable(DBInterface.execute(con, "SELECT id, CAST(acquired AS DATE) AS day, red, nir, scl, scale_factor, add_offset FROM $(table) ORDER BY acquired"))
+	n = length(grid.x)
+	if isfile(path)
+		ndvi, clear = ArchGDAL.read(path) do dataset
+			permutedims(ArchGDAL.read(dataset, 1)), round.(Int, permutedims(ArchGDAL.read(dataset, 2)))
+		end
+		return (; ndvi = Float64.(ndvi), clear, scenes = length(rows.id), x = grid.x, y = grid.y, epsg = grid.epsg)
+	end
+	seen = [Float32[] for _ in 1:n, _ in 1:n]
+	day_of = indexin(rows.day, unique(rows.day))
+	seen_on = zeros(Int, n, n)  # a cell seen on a day in the scene of one tile is not counted again in that of another
+	scratch = mktempdir()
+	for k in eachindex(rows.id)
+		scl = warped([rows.scl[k]], grid, joinpath(scratch, "scl_$(k).tif"))
+		ok = in.(scl, Ref(CLEAR_CLASSES))
+		any(ok) || continue
+		red, nir = warped([rows.red[k]], grid, joinpath(scratch, "red_$(k).tif")), warped([rows.nir[k]], grid, joinpath(scratch, "nir_$(k).tif"))
+		lowest = min(minimum(filter(!iszero, red); init = typemax(eltype(red))), minimum(filter(!iszero, nir); init = typemax(eltype(nir))))
+		scale, offset = rows.scale_factor[k], rows.add_offset[k]
+		added = offset < 0 && lowest < round(-offset / scale) ? 0.0 : offset
+		for i in eachindex(ok)
+			(ok[i] && red[i] > 0 && nir[i] > 0 && seen_on[i] != day_of[k]) || continue
+			r, v = red[i] * scale + added, nir[i] * scale + added
+			r + v > 0 || continue
+			push!(seen[i], Float32((v - r) / (v + r)))
+			seen_on[i] = day_of[k]
+		end
+	end
+	rm(scratch; recursive = true)
+	ndvi = [isempty(s) ? NaN : Float64(median(s)) for s in seen]
+	clear = length.(seen)
+	ArchGDAL.create(path; driver = ArchGDAL.getdriver("GTiff"), width = n, height = n, nbands = 2, dtype = Float32) do dataset
+		ArchGDAL.write!(dataset, permutedims(Float32.(ndvi)), 1)
+		ArchGDAL.write!(dataset, permutedims(Float32.(clear)), 2)
+		ArchGDAL.setgeotransform!(dataset, [grid.west, 10.0, 0.0, grid.north, 0.0, -10.0])
+		ArchGDAL.setproj!(dataset, ArchGDAL.toWKT(ArchGDAL.importEPSG(grid.epsg)))
+	end
+	return (; ndvi, clear, scenes = length(rows.id), x = grid.x, y = grid.y, epsg = grid.epsg)
+end
+
+function cell_polygons(path::AbstractString, values::AbstractMatrix, x::AbstractVector, y::AbstractVector, epsg::Integer; block::Integer = 1, keep = nothing,
+		labels = nothing)
+	cells = keep === nothing ? trues(size(values)) : keep
+	names = labels === nothing ? nothing : Dict(labels)
+	half = step(range(first(x), last(x); length = length(x))) / 2
+	count_written = 0
+	ArchGDAL.createcoordtrans(ArchGDAL.importEPSG(epsg; order = :trad), ArchGDAL.importEPSG(4326; order = :trad)) do ct
+		corner(e, n) = (p = ArchGDAL.createpoint(e, n); ArchGDAL.transform!(p, ct); (round(ArchGDAL.getx(p, 0); digits = 6), round(ArchGDAL.gety(p, 0); digits = 6)))
+		open(path, "w") do io
+			print(io, "{\"type\":\"FeatureCollection\",\"features\":[")
+			for i0 in 1:block:size(values, 1), j0 in 1:block:size(values, 2)
+				is, js = i0:min(i0 + block - 1, size(values, 1)), j0:min(j0 + block - 1, size(values, 2))
+				kept = [values[i, j] for i in is, j in js if cells[i, j]]
+				isempty(kept) && continue
+				value = eltype(values) <: Integer || eltype(values) <: Bool ? argmax(v -> count(==(v), kept), unique(kept)) : sum(kept) / length(kept)
+				west, east, north, south = x[first(js)] - half, x[last(js)] + half, y[first(is)] + half, y[last(is)] - half
+				ring = [corner(west, south), corner(east, south), corner(east, north), corner(west, north), corner(west, south)]
+				count_written > 0 && print(io, ",")
+				print(io, "{\"type\":\"Feature\",\"properties\":{\"value\":", value isa Bool ? value : (value isa Integer ? value : round(value; digits = 4)), ",\"cells\":", length(kept),
+					names === nothing ? "" : ",\"class\":\"$(get(names, value, string(value)))\"", "},\"geometry\":{\"type\":\"Polygon\",\"coordinates\":[[",
+					join(("[$(a),$(b)]" for (a, b) in ring), ","), "]]}}")
+				count_written += 1
+			end
+			print(io, "]}")
+		end
+	end
+	return count_written
+end
+
+end

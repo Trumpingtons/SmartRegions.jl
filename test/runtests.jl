@@ -393,4 +393,33 @@ using SmartRegions, Test, Graphs, SparseArrays, Dates, JuMP, HiGHS
 		net = (; g, seconds = sparse([1, 2, 3], [2, 3, 1], [10.0, 20, 5], 4, 4))
 		@test time_to_nearest(net, [3]) == [30, 20, 0, Inf] && time_to_nearest(net, [1, 3]) == [0, 20, 0, Inf]
 	end
+
+	@testset "Cross-tabulation of two maps" begin
+		# Column by column the pairs are (1, 1), (0, 2), (2, 1) and (2, 5): the cell of 0 is left out, and 7 has no class
+		@test cross_tabulation([1 2; 0 2], [1 1; 2 5]) == (classes = [1, 2, 5], counts = [1 0 0; 1 0 1; 0 0 0])
+		@test recoded([1 2; 7 11], IO_COMMON) == [1 2; 5 8] && recoded([3], IO_COMMON) == [0]
+	end
+
+	@testset "Components of change of Pontius, Shusas and McEachern" begin
+		# Rows total 7, 4, 6 and columns 6, 9, 2 about a diagonal of 5, 3, 2: gains 1, 6, 0 and losses 2, 1, 4
+		@test change_components([5 2 0; 1 3 0; 0 4 2]) == (persistence = [5, 3, 2], gain = [1, 6, 0], loss = [2, 1, 4], net = [1, 5, 4], swap = [2, 2, 0], total = [3, 7, 4])
+	end
+
+	@testset "Quantity and allocation disagreement of Pontius and Millones" begin
+		# Of 100 cells, rows 0.4, 0.6 and columns 0.5, 0.5 about a diagonal of 0.3, 0.4: quantity |0.4 - 0.5| + |0.6 - 0.5|
+		# halved, 0.1; allocation 2 min(0.1, 0.2) + 2 min(0.2, 0.1) halved, 0.2
+		m = map_agreement([30 10; 20 40])
+		@test all(isapprox.((m.agreement, m.quantity, m.allocation, m.class_quantity..., m.class_allocation...), (0.7, 0.1, 0.2, 0.1, 0.1, 0.2, 0.2)))
+	end
+
+	@testset "Patches by eight neighbours and the landscape metrics" begin
+		# Three patches: two cells along the top, one alone at the bottom left, and two that touch by a corner; on cells of
+		# 100 m (1 ha) of a square of 12 ha, 6 edges between rows and 5 between columns, 11 × 100 m / 12 ha, and the mesh
+		# (2² + 1² + 2²) / 12
+		mask = Bool[1 1 0 0; 0 0 0 1; 1 0 1 0]
+		@test patches(mask) == [1 1 0 0; 0 0 0 3; 2 0 3 0]
+		m = landscape_metrics(mask; cell = 100)
+		@test (m.area, m.patches) == (5, 3) && all(isapprox.((m.mean_area, m.largest, m.edge_density, m.mesh), (5 / 3, 100 * 2 / 12, 1100 / 12, 0.75)))
+		@test landscape_metrics(falses(2, 2); cell = 30) == (area = 0, patches = 0, mean_area = 0.0, largest = 0, edge_density = 0, mesh = 0.0)
+	end
 end

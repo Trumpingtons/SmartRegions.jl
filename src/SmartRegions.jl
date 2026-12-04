@@ -31,7 +31,10 @@ holds by Saxton and Rawls, and the Standardised Precipitation Index, the residen
 the ground, the urban clusters of the Degree of Urbanisation and the residents within a distance of roads, stops or
 services, OpenStreetMap's all-season roads and its services, the travel time from every node of a street network to
 the nearest service, the departures of each stop of a GTFS timetable, the eligibility of France's premises to fixed
-broadband and its mobile sites from Arcep, and the tiles of the speeds measured by Ookla's Speedtest,
+broadband and its mobile sites from Arcep, and the tiles of the speeds measured by Ookla's Speedtest, the annual
+maps of land cover of Impact Observatory and ESA WorldCover, Hansen's forest change and CORINE Land Cover with its
+changes, the median NDVI of a season of Sentinel-2, the cross-tabulation of two maps with the components of change and
+the quantity and allocation disagreement of Pontius, and landscape metrics with the effective mesh size,
 pages of Google's 2D and 3D maps with
 features of one's own drawn on them, and, for archaeological prospection, relief visualisations of lidar terrain models and the
 candidate features found in them, with the scheduled monuments of England to set them beside, and pages of these
@@ -95,6 +98,9 @@ export groundwater_wells, groundwater_levels, river_gauges, river_flows, water_w
 # Rural access and connectivity: distances from GHSL cells, urban clusters, services, stops, ARCEP's broadband and mobile sites, Ookla's speeds
 export inverse_mollweide, ghsl_square, nearest_point, urban_clusters, share_within, road_points, ALL_SEASON, SEASONAL_SURFACES, osm_services, time_to_nearest,
 	stop_departures, arcep_broadband, arcep_sites, quadkey, ookla_quarters, ookla_tiles
+# Land cover change: annual maps and their changes, Hansen's forest change, CORINE Land Cover, the NDVI of a season, landscape metrics
+export IO_CLASSES, WORLDCOVER_CLASSES, COMMON_CLASSES, IO_COMMON, WORLDCOVER_COMMON, CORINE_CLASSES, CORINE_LEVEL1, land_cover, forest_change, season_ndvi,
+	cell_polygons, recoded, cross_tabulation, change_components, map_agreement, patches, landscape_metrics, corine, corine_changes
 # Relief visualisation
 export local_relief, sky_view_factor, openness, terrain_slope, shaded_relief, layered_image
 # Candidate features and known sites
@@ -125,6 +131,7 @@ include("civic.jl")
 include("agriculture.jl")
 include("water.jl")
 include("access.jl")
+include("landcover.jl")
 include("relief.jl")
 include("features.jl")
 include("maps.jl")
