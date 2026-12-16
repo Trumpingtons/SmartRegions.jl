@@ -17,6 +17,8 @@
 \newcolumntype{L}{>{\raggedright\arraybackslash}X}
 \newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
 
+\setcounter{secnumdepth}{0}
+
 \begin{document}
 \emergencystretch=3em
 
@@ -37,7 +39,7 @@
   panels, run against the live sources on 22 November 2026 (next page).}
 \end{factsheet}
 
-\section*{Why a package}
+\section{Why a package}
 Each source of open data has its own way in: a STAC catalogue, a REST API with or without an account, GeoParquet files
 over HTTPS, Overpass queries, Atom feeds, Web Feature Services that answer in GML, census tables in CSV, JSON-stat or
 Excel. Reading one takes requests, retries, pages, the parsing of XML or JSON, and the conversion of coordinates. The
@@ -45,7 +47,7 @@ package does that once, so that a panel's Example Code is a few calls, and leave
 which the Next Steps query in SQL and draw on maps. It does not depend on DuckDB.jl: every function takes a connection,
 \fn{con}, of the DuckDB the user loads, with the extensions \fn{spatial} and, for files over HTTPS, \fn{httpfs}.
 
-\section*{What it reads}
+\section{What it reads}
 \begin{valuetable}{@{}P{28mm} L P{22mm}@{}}
 Source & Functions & Account \\ \midrule
 Overture Maps & \fn{overture}, \fn{overture\_release}: the features of a theme over a box or within a radius, only the row groups that overlap it & none \\
@@ -68,7 +70,7 @@ Places & \fn{around}, \fn{utmzone}, \fn{projected\_box}, \fn{geojson} & \\
 (\nmcite{strohmeier2021}{Strohmeier, Olive, Lübbe, Schäfer and Lenders, 2021}), and the services the member states of
 the European Union publish under the INSPIRE Directive (\nmcite{inspire2007}{Directive 2007/2/EC}).
 
-\subsection*{Street networks}
+\subsection{Street networks}
 \fn{osm\_streets} cuts the ways of OpenStreetMap with a highway tag into segments between nodes, measured on the WGS 84
 ellipsoid by DuckDB's \fn{ST\_Distance\_Spheroid}. \fn{street\_network} keeps those a mode may use, by the tags of access:
 walking both ways at 4.8 km/h, cycling at 15 km/h with one-way streets one way unless open to bicycles both ways, driving
@@ -76,11 +78,11 @@ at the speed limit, else a speed for the class of road. The graph is a \fn{Simpl
 travel times are shortest paths in seconds (\nmcite{dijkstra1959}{Dijkstra, 1959}) from a node of its largest strongly
 connected part, in which every node reaches every other.
 
-\subsection*{Files kept}
+\subsection{Files kept}
 What is downloaded is kept in a folder, \fn{folder}, and read from there the next time: the files of GISCO, Geofabrik,
 the sources of mobility, the answers of Overpass, and the features of WFS, Atom and OGC API services as GeoParquet.
 
-\section*{A worked example}
+\section{A worked example}
 \begin{footnotesize}
 \begin{verbatim}
 using SmartRegions, DuckDB, Tables
@@ -106,8 +108,8 @@ commuting_flows(con, "cambridge"; folder)                         # the tables z
 \end{verbatim}
 \end{footnotesize}
 
-\section*{What the checks show}
-\subsection*{Read live with values.jl}
+\section{What the checks show}
+\subsection{Read live with values.jl}
 Read on 22 November 2026 by \fn{vignette/values.jl}, from the sources that need no account. A source's answer changes
 with the day: the aircraft over Sydney now, the newest release of Overture Maps, the edits of OpenStreetMap.
 
@@ -132,7 +134,7 @@ Flights & December 2022: flights seen; with both airports & 2,669,349; 1,690,944
 \end{valuetable}
 
 \medskip
-\subsection*{The other tabs of the panels, run the same day}
+\subsection{The other tabs of the panels, run the same day}
 \begin{valuetable}{@{}P{34mm} P{22mm} L@{}}
 Panel & Tab & Result \\ \midrule
 OpenStreetMap Data & Overpass & 40 schools in central Bologna as of 1 January 2020 \\
@@ -150,7 +152,7 @@ Mobility and Flows & Commuting & zones: Oxford 87, Amsterdam 49, Paris 142, Fran
 \noindent Singapore's bus trips stop, as they should without a key, with a message that asks for one. The Months Compared
 tab was not run: it downloads about 600 MB.
 
-\subsection*{Tests without the network}
+\subsection{Tests without the network}
 On a network of four nodes, 1 to 2 in 60 s over 100 m, 2 to 3 in 120 s over 200 m and 1 to 3 directly in 300 s over
 250 m, \fn{fastest\_route} from 1 to 3 goes through 2, in 3 minutes over .3 km, and \fn{travel\_matrix} gives Inf where
 no path leads. The UTM zones of Sydney, New York and London are EPSG:32756, 32618 and 32630. A page of Google's maps whose
@@ -158,7 +160,7 @@ features hold \fn{</script>} keeps its three scripts whole. Requests the service
 sent: a Mapillary search over more than 500 m or 1 square degree, an elevation model of OpenTopography over more than
 250 km\textsuperscript{2}, and a city with no source of commuters, trips or counts.
 
-\section*{References}
+\section{References}
 {\footnotesize\raggedright\setlength{\parskip}{1pt}
 \nmref{dijkstra1959}{Dijkstra, E. W. (1959). A note on two problems in connexion with graphs. \emph{Numerische Mathematik}, 1, 269--271. \nmdoi{10.1007/BF01386390}}
 \nmref{haklay2008}{Haklay, M. and Weber, P. (2008). OpenStreetMap: user-generated street maps. \emph{IEEE Pervasive Computing}, 7(4), 12--18. \nmdoi{10.1109/MPRV.2008.80}}
