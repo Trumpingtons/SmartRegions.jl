@@ -117,7 +117,7 @@ The terms of each source apply to what is read from it: the Google Maps Platform
 
 ## Vignette
 
-[vignette/SmartRegions.tex](vignette/SmartRegions.tex): what the package reads and from where, a worked example, and what it read from each source on the day the vignette was written. Pollis compiles it in Package Vignettes once the package is installed.
+[vignette/SmartRegions.tex](vignette/SmartRegions.tex): what the package reads and from where, a worked example, and what it read from each source on the day the vignette was written. Pollis compiles it in Help > Documentation > Domain Package Vignettes once the package is installed.
 
 ## Licence
 
